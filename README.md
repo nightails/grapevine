@@ -6,48 +6,24 @@
 > [!WARNING]
 > This project is in early development and is subject to frequent breaking changes. Use with caution.
 
-A Terminal User Interface (TUI) application for budget management.
-
-Grapevine is a friendly terminal companion for tracking your money—quick to use, easy to read, and built to keep your budget organized.
-
-## 🌱 Motivation
-
-I've been using a budgeting app on my phone for a while. It is great, but I wanted something more private and simple that still had the features I was familiar with. Thus,
-
-**Grapevine was born!**
-
-It is straightforward, running in the terminal, and privately stored in an SQLite database that I can back up anywhere. Moreover, my personal banking information is never shared with third parties.
+Grapevine is an early-stage Go terminal UI prototype for local budget data. The database layer defines users, accounts, and transactions, but the current UI primarily implements login and registration; the overview and transaction screens are placeholders rather than a complete budgeting workflow.
 
 ## 🚀 Quick Start
 
-```bash
-# Download the latest binary from:
-# https://github.com/Nightails/Grapevine/releases
+The application expects its SQLite schema to exist before use. From the repository root, with the [Goose CLI](https://github.com/pressly/goose) installed, apply the migrations and start the app:
 
-# Linux/macOS:
-chmod +x grapevine
-./grapevine
+```bash
+goose -dir database/migrations sqlite3 database/app.db up
+go run .
 ```
+
+The database path is the relative path `database/app.db`, resolved from the process's current working directory. The application opens and pings this database but does not apply migrations or create configuration files. A downloaded binary must also be run with a correctly initialized database at that relative path.
 
 ## 📖 Usage
 
-Grapevine is operated through its Terminal UI (TUI) and is designed around local-first budgeting.
+The login screen has username and password fields, plus Login and Register actions. `Tab` / `Down` and `Shift+Tab` / `Up` cycle focus; `Enter` moves from a field to the next focus target or activates the selected action. Password input is masked. `Ctrl+C` quits.
 
-### 🌿 First run
-
-- On first launch, Grapevine creates its configuration directory and file at:
-  - `~/.config/grapevine/bgcliconfig.yaml`
-
-### ⌨️ Terminal UI basics
-
-#### 🧭 Common key bindings
-
-- `Tab` / `Shift+Tab`: move focus forward/backward between fields and actions
-- `Up` / `Down`: move focus between fields and actions
-- `Enter`: activate the focused action
-- `Ctrl+C`: quit
-
-> Note: Some screens and workflows may change while the project is in early development.
+After login or registration, the overview displays a welcome message and static Transactions and Account Balances labels. Pressing `a` opens a transaction placeholder; that screen currently has no transaction workflow. Registration can also proceed to the overview after a database insertion error, so reaching that screen does not guarantee that the user was saved.
 
 ## 🤝 Contributing
 
@@ -58,21 +34,22 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 #### 🧰 Run from source
 
 **Dependencies:**
-- **[Go](https://go.dev/)**: v1.25+
-- **[SQLite](https://www.sqlite.org/)**: for local database storage
-- **[Goose](https://github.com/pressly/goose)**: database migrations
-- **[SQLC](https://sqlc.dev/)**: generate type-safe Go from SQL
+- **[Go](https://go.dev/)**: version 1.27, as specified by `go.mod`
+- **[Goose](https://github.com/pressly/goose)**: separate CLI for applying database migrations
+- **[SQLC](https://sqlc.dev/)**: optional tool for regenerating type-safe Go query code
+- **SQLite CLI**: needed by the test-data helper script; the application uses the `go-sqlite3` Go driver
 
 ```bash
 git clone https://github.com/Nightails/Grapevine.git
-cd grapevine
+cd Grapevine
 go mod download
-go run main.go
+goose -dir database/migrations sqlite3 database/app.db up
+go run .
 ```
 
 #### 🧬 Generate SQL code
 
-To generate SQL code after changing queries:
+After changing SQL queries or the schema, regenerate the code in `internal/database` with:
 ```bash
 sqlc generate
 ```
@@ -86,17 +63,17 @@ go test ./...
 
 ### 📜 Scripts
 
-Helper scripts are available in the `scripts/` directory:
+`scripts/manage_test_data.sh` provides `up` and `down` operations. **Both operations delete all rows from the transactions, accounts, merchants, and users tables** before completing; do not run this script against data you want to keep. The seeded password values are placeholders, not valid Argon2id hashes, so the sample users cannot authenticate through the app.
 
-- **Manage Test Data**:
-  ```bash
-  ./scripts/manage_test_data.sh [up|down]
-  ```
+```bash
+./scripts/manage_test_data.sh [up|down]
+```
 
 ### 📚 Documentation
 
-- [docs/database.md](docs/database.md)
-- [docs/environment_variables.md](docs/environment_variables.md)
+- [Architecture](docs/architecture.md)
+- [Database](docs/database.md)
+- [Environment variables](docs/environment_variables.md)
 
 ---
 
