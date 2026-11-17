@@ -30,7 +30,3 @@ Thumbs.db
 # Logs
 *.log
 npm-debug.log*
-
-# Go build output (existing project)
-grapevine-bin
-coverage.out

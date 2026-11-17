@@ -1,91 +1,109 @@
 # Database Documentation
 
-Grapevine uses SQLite. This document describes the schema in `database/migrations`, the query sources in `database/queries`, and how the application connects to the database. The application expects migrations to be applied separately; it does not migrate the schema at startup.
+Grapevine uses [Cloudflare D1](https://developers.cloudflare.com/d1/), a serverless SQL database built on SQLite running on Cloudflare's edge network. This document describes the database schema, relationships, TypeScript query models, and migration workflows.
 
 ## Tables
 
 ### `users`
 
-Stores information about the users of the application.
+Stores application user accounts and authentication credentials.
 
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | TEXT | PRIMARY KEY | Unique identifier for the user. |
-| `created_at` | TEXT | NOT NULL | Timestamp when the user was created. |
-| `updated_at` | TEXT | NOT NULL | Timestamp when the user was last updated. |
-| `username` | TEXT | NOT NULL, UNIQUE | User's unique login name. |
-| `password` | TEXT | NOT NULL, DEFAULT `'empty'` | Password hash. Registration stores an Argon2id hash; the schema default itself is not a valid login hash. |
+| `id` | TEXT | PRIMARY KEY | Unique UUID identifier for the user. |
+| `created_at` | TEXT | NOT NULL | ISO 8601 timestamp of creation. |
+| `updated_at` | TEXT | NOT NULL | ISO 8601 timestamp of last update. |
+| `username` | TEXT | NOT NULL, UNIQUE | User login name (3–50 characters). |
+| `password` | TEXT | NOT NULL | Stored PBKDF2 with HMAC-SHA256 password hash (`salt:hash:iterations`). |
 
 ### `accounts`
 
-Stores financial accounts (e.g., checking, savings) belonging to users.
+Stores financial accounts (e.g., checking, savings, credit card, cash) belonging to users.
 
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | TEXT | PRIMARY KEY | Unique identifier for the account. |
-| `created_at` | TEXT | NOT NULL | Timestamp when the account was created. |
-| `updated_at` | TEXT | NOT NULL | Timestamp when the account was last updated. |
-| `name` | TEXT | NOT NULL | The name of the account. |
-| `type` | TEXT | NOT NULL | The type of account (e.g., credit, debit). |
-| `balance` | INTEGER | NOT NULL | Account balance as an integer. |
-| `currency` | TEXT | NOT NULL | Currency code (e.g., USD). |
-| `user_id` | TEXT | NOT NULL, FOREIGN KEY | Reference to the `users` table. |
-
-`accounts.user_id` references `users.id` with `ON DELETE CASCADE` in the migration DDL.
+| `id` | TEXT | PRIMARY KEY | Unique UUID identifier for the account. |
+| `created_at` | TEXT | NOT NULL | ISO 8601 timestamp of creation. |
+| `updated_at` | TEXT | NOT NULL | ISO 8601 timestamp of last update. |
+| `name` | TEXT | NOT NULL | Account name (e.g., "Main Checking"). |
+| `type` | TEXT | NOT NULL | Account type (`checking`, `savings`, `credit`, `cash`). |
+| `balance` | INTEGER | NOT NULL | Balance stored in cents/smallest currency unit. |
+| `currency` | TEXT | NOT NULL | ISO currency code (e.g., `USD`). |
+| `user_id` | TEXT | NOT NULL, FOREIGN KEY | Owner ID referencing `users(id)`. |
 
 ### `transactions`
 
-Stores financial transactions for users.
+Stores financial transactions for user accounts.
 
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | TEXT | PRIMARY KEY | Unique identifier for the transaction. |
-| `created_at` | TEXT | NOT NULL | Timestamp when the transaction record was created. |
-| `updated_at` | TEXT | NOT NULL | Timestamp when the transaction record was last updated. |
-| `user_id` | TEXT | NOT NULL, FOREIGN KEY | Reference to the `users` table. |
-| `account_id` | TEXT | NOT NULL, FOREIGN KEY | Reference to the `accounts` table. |
-| `merchant` | TEXT | NULL | Optional merchant name/value; it is not a foreign key to `merchants`. |
-| `amount` | INTEGER | NOT NULL, DEFAULT 0 | The transaction amount in the smallest currency unit. |
-| `currency` | TEXT | NOT NULL, DEFAULT 'USD' | Currency of the transaction. |
-| `description` | TEXT | NOT NULL, DEFAULT '' | A brief description of the transaction. |
-| `status` | TEXT | NOT NULL, DEFAULT 'pending' | Status of the transaction (e.g., pending, completed). |
-| `date` | TEXT | NOT NULL, DEFAULT CURRENT_DATE | The date of the transaction. |
+| `id` | TEXT | PRIMARY KEY | Unique UUID identifier for the transaction. |
+| `created_at` | TEXT | NOT NULL | ISO 8601 timestamp of record creation. |
+| `updated_at` | TEXT | NOT NULL | ISO 8601 timestamp of last update. |
+| `user_id` | TEXT | NOT NULL, FOREIGN KEY | Owner ID referencing `users(id)`. |
+| `account_id` | TEXT | NOT NULL, FOREIGN KEY | Associated account ID referencing `accounts(id)`. |
+| `merchant` | TEXT | NULL | Optional merchant description. |
+| `amount` | INTEGER | NOT NULL, DEFAULT 0 | Amount in cents (positive for income/credit, negative for expenses). |
+| `currency` | TEXT | NOT NULL, DEFAULT 'USD' | Currency code. |
+| `description` | TEXT | NOT NULL, DEFAULT '' | Brief transaction description. |
+| `status` | TEXT | NOT NULL, DEFAULT 'pending' | Status (`pending`, `completed`, `cancelled`). |
+| `date` | TEXT | NOT NULL, DEFAULT CURRENT_DATE | Transaction date (`YYYY-MM-DD`). |
 
 ### `merchants`
 
-Stores information about merchants involved in transactions.
+Stores information about recurring merchants.
 
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | TEXT | PRIMARY KEY | Unique identifier for the merchant. |
-| `created_at` | TEXT | NOT NULL | Timestamp when the merchant was created. |
-| `updated_at` | TEXT | NOT NULL | Timestamp when the merchant was last updated. |
-| `name` | TEXT | NOT NULL | The name of the merchant. |
+| `id` | TEXT | PRIMARY KEY | Unique UUID identifier for the merchant. |
+| `created_at` | TEXT | NOT NULL | ISO 8601 timestamp of creation. |
+| `updated_at` | TEXT | NOT NULL | ISO 8601 timestamp of last update. |
+| `name` | TEXT | NOT NULL | Merchant name. |
+
+### `sessions`
+
+Stores active authenticated user sessions.
+
+| Column | Type | Constraints | Description |
+| :--- | :--- | :--- | :--- |
+| `id` | TEXT | PRIMARY KEY | Session token UUID. |
+| `user_id` | TEXT | NOT NULL, FOREIGN KEY | Authenticated user ID referencing `users(id)`. |
+| `created_at` | TEXT | NOT NULL | ISO 8601 timestamp of session creation. |
+| `expires_at` | TEXT | NOT NULL | ISO 8601 expiration timestamp (7 days from creation). |
 
 ## Relationships
 
-- `accounts.user_id` references `users.id` with `ON DELETE CASCADE`.
-- `transactions.user_id` references `users.id` with `ON DELETE CASCADE`.
-- `transactions.account_id` references `accounts.id` with `ON DELETE CASCADE`.
+- `accounts.user_id` references `users(id)` with `ON DELETE CASCADE`.
+- `transactions.user_id` references `users(id)` with `ON DELETE CASCADE`.
+- `transactions.account_id` references `accounts(id)` with `ON DELETE CASCADE`.
+- `sessions.user_id` references `users(id)` with `ON DELETE CASCADE`.
 
-The `transactions.merchant` column is nullable text and is not linked to the `merchants` table. The DDL also has no composite constraint that verifies a transaction's `user_id` matches the owner of its `account_id`.
+## Migrations
 
-## Migrations and query code
-
-Migrations `001_users.sql` through `004_merchants.sql` are Goose migrations. Apply them from the repository root before using the app, for example:
+Schema migrations are located in `src/db/migrations/` and executed sequentially using Wrangler:
 
 ```bash
-goose -dir database/migrations sqlite3 database/app.db up
+# Local development migrations
+npx wrangler d1 execute grapevine-db --file=src/db/migrations/001_users.sql
+npx wrangler d1 execute grapevine-db --file=src/db/migrations/002_accounts.sql
+npx wrangler d1 execute grapevine-db --file=src/db/migrations/003_transactions.sql
+npx wrangler d1 execute grapevine-db --file=src/db/migrations/004_merchants.sql
+npx wrangler d1 execute grapevine-db --file=src/db/migrations/005_sessions.sql
+
+# Production migrations (remote)
+npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/001_users.sql
+npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/002_accounts.sql
+npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/003_transactions.sql
+npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/004_merchants.sql
+npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/005_sessions.sql
 ```
 
-The application opens `database/app.db` relative to its working directory and checks the connection, but does not execute migrations. The path is not selected by application environment variables; see [Environment variables](environment_variables.md).
+## TypeScript Data Layer
 
-Queries in `database/queries` are the source for generated methods in `internal/database`; `sqlc.yaml` points sqlc at the migrations and query directories. The current query set provides user insertion/lookups/updates/deletes, account insertion/deletion, and transaction insertion/lookups/updates/deletes. The TUI currently uses only user lookup and insertion.
+Database access is encapsulated in `src/db/` using Cloudflare D1 prepared statements:
 
-## Foreign-key enforcement
-
-The migrations declare foreign keys and cascading deletes, but SQLite foreign-key enforcement is connection-specific. The application does not issue `PRAGMA foreign_keys = ON` or set a driver option to enable enforcement. Therefore, the declarations describe the schema but should not be treated as guarantees that the running app enforces references or cascades.
-
-## Test data warning
-
-`scripts/manage_test_data.sh` targets `./database/app.db`. Both `up` and `down` first delete all rows in `transactions`, `accounts`, `merchants`, and `users`; `up` then inserts the sample rows from `database/tests/test_data.sql`. This is destructive and can erase real data if pointed at a database you care about. The sample user passwords (`hashed_pass_1` and `hashed_pass_2`) are placeholders, not valid Argon2id password hashes, so they cannot be used to log in through the application.
+- `src/db/users.ts`: `UserQueries` class for user insertion and lookup.
+- `src/db/accounts.ts`: `AccountQueries` class for account insertion, lookup, and deletion.
+- `src/db/transactions.ts`: `TransactionQueries` class for transaction management and updates.
+- `src/db/sessions.ts`: `SessionQueries` class for session insertion, lookup, and deletion.
+- `src/db/models.ts`: Interface declarations for strongly typed entity models.

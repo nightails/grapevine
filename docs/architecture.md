@@ -1,41 +1,51 @@
 # Architecture
 
-## Project scope
+## Project Scope
 
-Grapevine is an early-stage, local SQLite-backed terminal UI written in Go. Its current end-to-end UI supports logging in or registering a user. The database schema and generated query layer cover more data than the UI currently uses: the overview is static, and the transaction screen is a placeholder rather than a budgeting workflow.
+Grapevine is a personal finance web application built on the [Cloudflare Workers](https://workers.cloudflare.com/) edge computing platform with [Cloudflare D1](https://developers.cloudflare.com/d1/) serverless SQLite database. It provides a RESTful API and a responsive Single Page Application (SPA) for managing bank accounts, tracking financial transactions, and user authentication.
+
+## Technology Stack
+
+- **Runtime**: Cloudflare Workers (V8 JavaScript / Web Standards Engine)
+- **Framework**: [Hono](https://hono.dev/) web framework for lightweight, performant routing
+- **Language**: TypeScript
+- **Database**: Cloudflare D1 (Edge SQLite)
+- **Frontend**: Single-page application using modern vanilla HTML5, CSS3, and JavaScript, served directly from the Worker edge
 
 ## Components
 
-- `main.go` is the composition root. It opens the SQLite database, checks the connection with `Ping`, constructs `database.Queries`, creates the login model, and runs Bubble Tea in alternate-screen mode.
-- `internal/tui` contains Bubble Tea models for login/registration, overview, and transaction screens, plus styles. The login model uses `internal/auth`; the overview and transaction models retain the shared `database.Queries` and `config.Config` references.
-- `internal/auth` wraps Argon2id password hashing and verification. A failed hash comparison or invalid hash returns `false`.
-- `internal/config` currently defines only an in-memory `Config` containing the current `database.User`. It does not read or write a configuration file.
-- `database/migrations` defines the SQLite schema, and `database/queries` contains the SQL source for data operations. `sqlc.yaml` uses those directories to generate typed Go code in `internal/database`.
+### Entry Point & Worker
+- `src/worker.ts` is the application composition root. It configures CORS middleware, registers static frontend asset routes (`/`, `/styles.css`, `/app.js`), binds public authentication routes, applies session middleware to protected endpoints, and mounts the accounts and transactions API routers.
 
-There is no network service or external application backend in the current startup path.
+### Middleware
+- `src/middleware/session.ts` intercepts requests to protected routes (`/api/accounts/*`, `/api/transactions/*`). It extracts the `session_id` cookie, validates the session against the D1 database, verifies expiration, and injects the authenticated `userId` into the request context.
 
-## Startup and screen flow
+### Services
+- `src/services/auth.service.ts` encapsulates authentication and cryptographic operations:
+  - Password hashing using PBKDF2 with HMAC-SHA256 (600,000 iterations conforming to OWASP recommendations), 16-byte random salts, and secret peppering.
+  - Constant-time hash verification to prevent timing attacks.
+  - Secure session token generation and session management with 7-day expiration lifetimes.
+- `src/services/db.service.ts` provides utility functions (`query`, `queryOne`, `execute`) for executing prepared statements and parameterized queries on Cloudflare D1.
 
-1. The process opens the `sqlite3` database at the relative path `database/app.db` and pings it. The path is resolved from the process working directory.
-2. The application wraps the connection in sqlc's `database.Queries` and launches the login model.
-3. Login looks up a user by username, then verifies the submitted password against the stored Argon2id hash. On success, the user is placed in the in-memory config and the overview model is displayed.
-4. Registration hashes the password and attempts to insert a user with a generated UUID and timestamps. The current implementation logs a database insertion error but still switches to the overview, using the returned user value even if insertion failed.
-5. The overview renders a welcome line and static Transactions and Account Balances labels. Pressing `a` switches to the transaction screen, which only renders the word `Transaction`. Both screens exit on `Ctrl+C`; the login screen also exits on `Ctrl+C`.
+### API Routes
+- `src/routes/auth.ts`: Handles user registration (`POST /api/auth/register`), user login (`POST /api/auth/login`), logout (`POST /api/auth/logout`), and current user profile retrieval (`GET /api/auth/me`).
+- `src/routes/accounts.ts`: Handles listing user accounts (`GET /api/accounts`), account creation (`POST /api/accounts`), and account deletion with ownership verification (`DELETE /api/accounts/:id`).
+- `src/routes/transactions.ts`: Handles querying transactions with optional account filtering (`GET /api/transactions`), transaction creation (`POST /api/transactions`), individual lookup (`GET /api/transactions/:id`), transaction updating (`PUT /api/transactions/:id`), and transaction deletion (`DELETE /api/transactions/:id`).
 
-On the login form, `Tab`/`Down` and `Shift+Tab`/`Up` cycle focus, and `Enter` advances focus or activates the selected action. Username and password inputs have a 32-character input limit; password characters are masked.
+### Data Access Layer
+- `src/db/`: Contains type-safe query classes that map application data operations to SQL prepared statements on D1:
+  - `UserQueries`: User lookup and creation operations.
+  - `AccountQueries`: Account queries and deletion operations.
+  - `TransactionQueries`: Transaction queries, insertion, updates, and deletion.
+  - `SessionQueries`: Active session storage, lookup, and deletion.
+  - `models.ts`: TypeScript interface definitions for all database entities.
+- `src/db/migrations/`: SQL migration files defining schema creation and table constraints for users, accounts, transactions, merchants, and sessions.
 
-## Persistence and data access
+### Frontend
+- `src/frontend/`: Contains the SPA assets (`index.html`, `styles.css`, `app.js`) and `assets.ts` providing bundled delivery via the Worker. It features client-side state management, async REST communication, and views for authentication, account balances, and transaction recording.
 
-SQLite is the only persistence mechanism. The app opens the fixed relative path itself; it does not apply schema migrations. Apply `database/migrations` separately with Goose before relying on database operations. SQLite may create the database file when opening a path whose parent directory exists, but that does not create the tables.
+## Request & Authentication Flow
 
-The SQL files in `database/queries` are the source for sqlc-generated code. `database.New` wraps the `database/sql` connection, and generated methods are available for user, account, and transaction operations. The current TUI calls user lookup and insertion; the account and transaction operations are not wired into the visible screens.
-
-Foreign-key relationships are declared in the migrations, but the application does not enable SQLite foreign-key enforcement through a pragma or connection option. Do not assume that declared constraints or cascades are enforced by the running app. See [Database](database.md) for the schema and migration details.
-
-## Authentication and current limitations
-
-Passwords entered through registration are hashed with Argon2id before storage; login checks the submitted password against that hash. The seeded test-data passwords are plain placeholder strings, not valid Argon2id hashes, and those users cannot log in through the normal flow.
-
-The application has no file-backed user/session configuration, account management UI, transaction management UI, or populated overview. Registration does not surface hashing failures in the UI, and insertion failures do not stop the transition to the overview. Database open and ping errors terminate startup through `log.Fatalf`. The main function does not explicitly close the SQL connection.
-
-The app and the test-data script both target `database/app.db` relative to the working directory. The script's `up` and `down` actions clear rows from all four data tables; avoid using it with data you need to preserve. See [Environment variables](environment_variables.md) for the distinction between Goose CLI variables and the app's fixed database path.
+1. **Authentication**: Users submit credentials to `/api/auth/register` or `/api/auth/login`. On successful authentication, the server creates a session record in D1 and sets an `HttpOnly`, `Secure`, `SameSite=Strict` cookie named `session_id`.
+2. **Authorization**: Subsequent requests to `/api/accounts/*` and `/api/transactions/*` include the cookie. `sessionMiddleware` verifies the session's validity and attaches `userId` to the request context.
+3. **Data Isolation**: Route handlers scope all query operations strictly to the authenticated `userId`, ensuring complete isolation across users.

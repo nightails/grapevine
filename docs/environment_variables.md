@@ -1,28 +1,46 @@
-# Environment Variables
+# Environment Variables & Configuration
 
-The Grapevine application does not currently read environment variables for its database path or configuration. `main.go` uses the SQLite driver name `sqlite3` and the fixed relative database path `database/app.db`; the path is resolved from the process's current working directory. The app does not load the Goose variables below and does not apply migrations during startup.
+Grapevine is configured using Cloudflare Workers bindings and environment variables.
 
-The following variables configure the **Goose CLI**, when using Goose to manage migrations:
+## Local Development Configuration
 
-| Variable | Goose CLI purpose |
-| :--- | :--- |
-| `GOOSE_DRIVER` | Selects the migration database driver, such as `sqlite3`. |
-| `GOOSE_DBSTRING` | Sets the database connection string or file path, such as `database/app.db`. |
-| `GOOSE_MIGRATION_DIR` | Sets the directory containing migration files, such as `database/migrations`. |
-
-For example, from the repository root:
+For local development with Wrangler, environment variables and secrets are defined in `.dev.vars` at the repository root. A template is provided in `.dev.vars.example`:
 
 ```bash
-export GOOSE_DRIVER=sqlite3
-export GOOSE_DBSTRING=database/app.db
-export GOOSE_MIGRATION_DIR=database/migrations
-goose up
+# Copy example file
+cp .dev.vars.example .dev.vars
 ```
 
-The explicit equivalent is:
+### Variables
+
+| Variable | Required | Description |
+| :--- | :--- | :--- |
+| `PEPPER` | Recommended | Secret pepper string used in cryptographic password hashing (`HMAC-SHA256` key for `PBKDF2`). Set a secure random string for production and local environments. |
+
+## Database Bindings (`wrangler.toml`)
+
+The application binds to Cloudflare D1 via the `wrangler.toml` file:
+
+```toml
+name = "grapevine"
+main = "src/worker.ts"
+compatibility_date = "2024-11-16"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "grapevine-db"
+database_id = "your-database-id-here"
+```
+
+- **`binding`**: The environment property name exposed on the Worker context (`env.DB` or `c.env.DB`).
+- **`database_name`**: The friendly name of your D1 database instance.
+- **`database_id`**: The unique identifier for your remote production D1 database (generated via `npx wrangler d1 create grapevine-db`).
+
+## Production Secrets
+
+For production deployments on Cloudflare Workers, manage secrets securely using the Wrangler CLI:
 
 ```bash
-goose -dir database/migrations sqlite3 database/app.db up
+# Set production PEPPER secret
+npx wrangler secret put PEPPER
 ```
-
-After migrations are applied, start the application from the repository root with `go run .`. Changing `GOOSE_DBSTRING` only changes which database Goose migrates; it does not change the path used by the application. Keep the two paths aligned if using a custom Goose database location.
