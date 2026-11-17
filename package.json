@@ -1,0 +1,19 @@
+{
+  "name": "grapevine",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "migrate": "wrangler d1 execute grapevine-db --file=src/db/migrations/",
+    "types": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0",
+    "wrangler": "^3.60.0",
+    "@cloudflare/workers-types": "^4.20240821.1"
+  },
+  "dependencies": {
+    "hono": "^4.4.0"
+  }
+}

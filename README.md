@@ -6,9 +6,47 @@
 > [!WARNING]
 > This project is in early development and is subject to frequent breaking changes. Use with caution.
 
-Grapevine is an early-stage Go terminal UI prototype for local budget data. The database layer defines users, accounts, and transactions, but the current UI primarily implements login and registration; the overview and transaction screens are placeholders rather than a complete budgeting workflow.
+Grapevine is a personal finance application. It includes a **Go terminal UI** (original) and a **Cloudflare Workers web app** (new). The web app provides a full REST API with authentication, account management, and transaction tracking, hosted on Cloudflare's edge network with D1 as the database.
 
-## 🚀 Quick Start
+## 🌐 Web App Quick Start
+
+The web app runs on [Cloudflare Workers](https://workers.cloudflare.com/) with [D1](https://developers.cloudflare.com/d1/) database.
+
+```bash
+# Install dependencies
+npm install
+
+# Create a local D1 database
+npx wrangler d1 create grapevine-db
+
+# Run migrations
+npx wrangler d1 execute grapevine-db --file=src/db/migrations/001_users.sql
+npx wrangler d1 execute grapevine-db --file=src/db/migrations/002_accounts.sql
+npx wrangler d1 execute grapevine-db --file=src/db/migrations/003_transactions.sql
+npx wrangler d1 execute grapevine-db --file=src/db/migrations/004_merchants.sql
+npx wrangler d1 execute grapevine-db --file=src/db/migrations/005_sessions.sql
+
+# Start local dev server
+npx wrangler dev
+```
+
+Then open `http://localhost:8787` in your browser.
+
+### Deploy to Production
+
+```bash
+# Create production D1 database
+npx wrangler d1 create grapevine-db
+
+# Update wrangler.toml with your database_id
+npx wrangler deploy
+```
+
+See [docs/api.md](docs/api.md) for the full API documentation and [.junie/plans/cloudflare-webapp-pivot-plan.md](.junie/plans/cloudflare-webapp-pivot-plan.md) for the architecture plan.
+
+## 🖥️ Terminal App (Original)
+
+The original Go terminal UI prototype for local budget data.
 
 The application expects its SQLite schema to exist before use. From the repository root, with the [Goose CLI](https://github.com/pressly/goose) installed, apply the migrations and start the app:
 
@@ -31,7 +69,20 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 
 ### 🛠️ Development
 
-#### 🧰 Run from source
+#### 🌐 Web App
+
+**Dependencies:**
+- **[Node.js](https://nodejs.org/)**: version 18+
+- **[Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/)**: `npm install -g wrangler`
+
+```bash
+git clone https://github.com/Nightails/Grapevine.git
+cd Grapevine
+npm install
+npx wrangler dev
+```
+
+#### 🧰 Terminal App (Go)
 
 **Dependencies:**
 - **[Go](https://go.dev/)**: version 1.27, as specified by `go.mod`
@@ -74,6 +125,8 @@ go test ./...
 - [Architecture](docs/architecture.md)
 - [Database](docs/database.md)
 - [Environment variables](docs/environment_variables.md)
+- [API Reference](docs/api.md)
+- [Cloudflare Pivot Plan](.junie/plans/cloudflare-webapp-pivot-plan.md)
 
 ---
 

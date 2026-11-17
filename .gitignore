@@ -1,33 +1,36 @@
-# Binaries for programs and plugins
-*.exe
-*.exe~
-*.dll
-*.so
-*.dylib
-
-# Test binary, built with `go test -c`
-*.test
-
-# Code coverage profiles and other test artifacts
-*.out
-coverage.*
-*.coverprofile
-profile.cov
-
-# Go workspace file
-go.work
-go.work.sum
-
-# env file
-.env
-
-# Editor/IDE
-.idea/
-.vscode/
+# AI agents
 .junie/
 
-# Database
-*.db
+# Dependencies
+node_modules/
 
-# App excecutable
-budgetcli
+# Build output
+dist/
+.build/
+
+# Cloudflare Workers
+.wrangler/
+*.db
+*.db.sqlite
+*.db.sqlite3
+
+# Environment variables
+.dev.vars
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Go build output (existing project)
+grapevine-bin
+coverage.out
