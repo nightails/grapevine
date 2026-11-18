@@ -1,32 +1,32 @@
-# Binaries for programs and plugins
-*.exe
-*.exe~
-*.dll
-*.so
-*.dylib
+# AI agents
+.junie/
 
-# Test binary, built with `go test -c`
-*.test
+# Dependencies
+node_modules/
 
-# Code coverage profiles and other test artifacts
-*.out
-coverage.*
-*.coverprofile
-profile.cov
+# Build output
+dist/
+.build/
 
-# Go workspace file
-go.work
-go.work.sum
+# Cloudflare Workers
+.wrangler/
+*.db
+*.db.sqlite
+*.db.sqlite3
 
-# env file
-.env
+# Environment variables
+.dev.vars
 
-# Editor/IDE
+# IDE
 .idea/
 .vscode/
+*.swp
+*.swo
 
-# Database
-*.db
+# OS
+.DS_Store
+Thumbs.db
 
-# App excecutable
-budgetcli
+# Logs
+*.log
+npm-debug.log*
