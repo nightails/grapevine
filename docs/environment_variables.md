@@ -17,20 +17,39 @@ cp .dev.vars.example .dev.vars
 | :--- | :--- | :--- |
 | `PEPPER` | Recommended | Secret pepper string used in cryptographic password hashing (`HMAC-SHA256` key for `PBKDF2`). Set a secure random string for production and local environments. |
 
-## Database Bindings (`wrangler.toml`)
+## Worker Build & Static Assets (`wrangler.toml`)
 
-The application binds to Cloudflare D1 via the `wrangler.toml` file:
+Wrangler is configured to build the Astro site and serve its generated static files alongside the Worker:
 
 ```toml
 name = "grapevine"
 main = "src/worker.ts"
 compatibility_date = "2024-11-16"
 
+[build]
+command = "npx astro build"
+watch_dir = ["src/web", "public"]
+
+[assets]
+directory = "./dist"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "grapevine-db"
 database_id = "your-database-id-here"
 ```
+
+- **`[build].command`**: Builds the Astro frontend before the Worker runs or deploys.
+- **`[build].watch_dir`**: Watches the frontend source and public files for changes during local development.
+- **`[assets].directory`**: Serves the built static files from `dist/` through the Workers assets binding.
+
+## Astro Configuration (`astro.config.mjs`)
+
+Astro reads pages from `src/web/`, builds static output to `dist/`, and uses the `@tailwindcss/vite` plugin to process Tailwind CSS. The `public/` directory is copied into the generated output for static assets such as the favicon.
+
+## Database Bindings (`wrangler.toml`)
+
+The application binds to Cloudflare D1 via the `wrangler.toml` file:
 
 - **`binding`**: The environment property name exposed on the Worker context (`env.DB` or `c.env.DB`).
 - **`database_name`**: The friendly name of your D1 database instance.

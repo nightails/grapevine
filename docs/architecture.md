@@ -2,20 +2,21 @@
 
 ## Project Scope
 
-Grapevine is a personal finance web application built on the [Cloudflare Workers](https://workers.cloudflare.com/) edge computing platform with [Cloudflare D1](https://developers.cloudflare.com/d1/) serverless SQLite database. It provides a RESTful API and a responsive Single Page Application (SPA) for managing bank accounts, tracking financial transactions, and user authentication.
+Grapevine is a personal finance web application built on the [Cloudflare Workers](https://workers.cloudflare.com/) edge computing platform with [Cloudflare D1](https://developers.cloudflare.com/d1/) serverless SQLite database. It provides a REST API and a static web frontend for managing bank accounts, tracking financial transactions, and user authentication.
 
 ## Technology Stack
 
 - **Runtime**: Cloudflare Workers (V8 JavaScript / Web Standards Engine)
-- **Framework**: [Hono](https://hono.dev/) web framework for lightweight, performant routing
+- **API Framework**: [Hono](https://hono.dev/) web framework for lightweight, performant routing
 - **Language**: TypeScript
 - **Database**: Cloudflare D1 (Edge SQLite)
-- **Frontend**: Single-page application using modern vanilla HTML5, CSS3, and JavaScript, served directly from the Worker edge
+- **Frontend**: [Astro 6](https://astro.build/) static site with [Tailwind CSS 4](https://tailwindcss.com/) via `@tailwindcss/vite`
+- **Build & Deployment**: Wrangler 4 builds and serves the Worker and static assets
 
 ## Components
 
 ### Entry Point & Worker
-- `src/worker.ts` is the application composition root. It configures CORS middleware, registers static frontend asset routes (`/`, `/styles.css`, `/app.js`), binds public authentication routes, applies session middleware to protected endpoints, and mounts the accounts and transactions API routers.
+- `src/worker.ts` is the application composition root. It configures CORS middleware, redirects `/` to `/login`, binds public authentication routes, applies session middleware to protected endpoints, and mounts the accounts and transactions API routers. Astro-generated static assets are served from `dist` through the Workers assets binding configured in `wrangler.toml`.
 
 ### Middleware
 - `src/middleware/session.ts` intercepts requests to protected routes (`/api/accounts/*`, `/api/transactions/*`). It extracts the `session_id` cookie, validates the session against the D1 database, verifies expiration, and injects the authenticated `userId` into the request context.
@@ -42,7 +43,17 @@ Grapevine is a personal finance web application built on the [Cloudflare Workers
 - `src/db/migrations/`: SQL migration files defining schema creation and table constraints for users, accounts, transactions, merchants, and sessions.
 
 ### Frontend
-- `src/frontend/`: Contains the SPA assets (`index.html`, `styles.css`, `app.js`) and `assets.ts` providing bundled delivery via the Worker. It features client-side state management, async REST communication, and views for authentication, account balances, and transaction recording.
+The Astro frontend is in `src/web/`:
+- `pages/login.astro` defines the login page and submits credentials to `POST /api/auth/login`.
+- `layouts/BaseLayout.astro` provides the shared page layout, and `styles/global.css` imports Tailwind CSS.
+- `public/` contains static files such as the favicon. Astro builds the pages and public files into `dist/`, which Wrangler serves through the Workers assets binding.
+- `src/frontend/` is a legacy frontend and is not used by the current Astro build.
+
+### Build & Development
+- `npm run build` runs `astro build` and writes the static site to `dist/`.
+- `npm run dev` runs `wrangler dev` for local Worker development; Wrangler runs the configured Astro build.
+- `npm run dev:web` runs the Astro development server for frontend-only work.
+- `npm run deploy` builds the site and deploys the Worker with Wrangler.
 
 ## Request & Authentication Flow
 

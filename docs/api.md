@@ -3,6 +3,9 @@
 ## Base URL
 All API endpoints are relative to `/api`.
 
+## Website Routes
+Routes outside `/api` serve the static frontend built by Astro and served from `dist/` through the Workers assets binding. The Worker redirects `/` to `/login`; the login page submits credentials to `POST /api/auth/login`.
+
 ## Authentication
 Most endpoints require authentication via HTTP-only session cookies. After login or registration, a `session_id` cookie is set automatically.
 
