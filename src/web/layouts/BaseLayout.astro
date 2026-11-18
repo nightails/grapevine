@@ -1,0 +1,95 @@
+---
+import "../styles/global.css";
+
+interface Props {
+	title?: string;
+	description?: string;
+}
+
+const { title = "Grapevine", description = "Grapevine — personal finance tracker" } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<meta name="generator" content={Astro.generator} />
+		<title>{title}</title>
+		<meta name="description" content={description} />
+	</head>
+	<body class="bg-zinc-950 text-zinc-100 min-h-screen font-sans selection:bg-zinc-800 selection:text-zinc-200">
+		<div class="animated-background" aria-hidden="true"></div>
+		<div class="relative z-10">
+			<slot />
+		</div>
+	</body>
+</html>
+
+<style is:global>
+	html {
+		font-family: system-ui, sans-serif;
+		background: #13151a;
+	}
+	body {
+		margin: 0;
+		overflow-x: hidden;
+	}
+
+	.animated-background {
+		position: fixed;
+		inset: 0;
+		z-index: 0;
+		pointer-events: none;
+		overflow: hidden;
+		background:
+			radial-gradient(circle at 20% 20%, rgba(136, 58, 234, 0.22), transparent 28rem),
+			radial-gradient(circle at 80% 10%, rgba(59, 130, 246, 0.16), transparent 24rem),
+			radial-gradient(circle at 50% 90%, rgba(236, 72, 153, 0.14), transparent 26rem),
+			#09090b;
+	}
+
+	.animated-background::before,
+	.animated-background::after {
+		content: "";
+		position: absolute;
+		width: 42rem;
+		height: 42rem;
+		border-radius: 9999px;
+		filter: blur(80px);
+		opacity: 0.35;
+		mix-blend-mode: screen;
+		animation: float-background 18s ease-in-out infinite alternate;
+	}
+
+	.animated-background::before {
+		left: -12rem;
+		top: 10%;
+		background: rgba(136, 58, 234, 0.55);
+	}
+
+	.animated-background::after {
+		right: -14rem;
+		bottom: 5%;
+		background: rgba(14, 165, 233, 0.45);
+		animation-duration: 24s;
+		animation-delay: -8s;
+	}
+
+	@keyframes float-background {
+		from {
+			transform: translate3d(0, 0, 0) scale(1);
+		}
+		to {
+			transform: translate3d(6rem, -4rem, 0) scale(1.15);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.animated-background::before,
+		.animated-background::after {
+			animation: none;
+		}
+	}
+</style>

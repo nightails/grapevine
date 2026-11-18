@@ -4,22 +4,14 @@ import { authRoutes } from './routes/auth';
 import { accountsRoutes } from './routes/accounts';
 import { transactionsRoutes } from './routes/transactions';
 import { sessionMiddleware } from './middleware/session';
-import { indexHtml, stylesCss, appJs } from './frontend/assets';
 
 const app = new Hono();
 
 app.use('*', cors());
 
-// Serve frontend static files
-app.get('/', (c) => c.html(indexHtml));
-app.get('/styles.css', (c) => {
-  c.header('Content-Type', 'text/css');
-  return c.text(stylesCss);
-});
-app.get('/app.js', (c) => {
-  c.header('Content-Type', 'application/javascript');
-  return c.text(appJs);
-});
+// Static pages are built by Astro into ./dist and served by the assets binding.
+// There is no Astro index page yet, so send the root to the login page.
+app.get('/', (c) => c.redirect('/login'));
 
 // Public auth routes (no session required)
 app.route('/api/auth', authRoutes);
