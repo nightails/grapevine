@@ -1,11 +1,8 @@
 import { Hono } from 'hono';
 import { AccountQueries } from '../db';
+import type { AppEnv } from '../types';
 
-export interface Env {
-  DB: D1Database;
-}
-
-export const accountsRoutes = new Hono();
+export const accountsRoutes = new Hono<AppEnv>();
 
 accountsRoutes.get('/', async (c) => {
   try {
@@ -14,7 +11,7 @@ accountsRoutes.get('/', async (c) => {
       return c.json({ error: 'Unauthorized' }, 401);
     }
     
-    const env = c.env as Env;
+    const env = c.env;
     const accountQueries = new AccountQueries(env.DB);
     const accounts = await accountQueries.getAccountsByUserId(userId);
     
@@ -38,7 +35,7 @@ accountsRoutes.post('/', async (c) => {
       return c.json({ error: 'Name, type, and currency are required' }, 400);
     }
     
-    const env = c.env as Env;
+    const env = c.env;
     const accountQueries = new AccountQueries(env.DB);
     
     const now = new Date().toISOString();
@@ -68,7 +65,7 @@ accountsRoutes.delete('/:id', async (c) => {
     }
     
     const accountId = c.req.param('id');
-    const env = c.env as Env;
+    const env = c.env;
     const accountQueries = new AccountQueries(env.DB);
     
     // Verify ownership

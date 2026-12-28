@@ -1,11 +1,8 @@
 import { Hono } from 'hono';
 import { TransactionQueries } from '../db';
+import type { AppEnv } from '../types';
 
-export interface Env {
-  DB: D1Database;
-}
-
-export const transactionsRoutes = new Hono();
+export const transactionsRoutes = new Hono<AppEnv>();
 
 transactionsRoutes.get('/', async (c) => {
   try {
@@ -14,7 +11,7 @@ transactionsRoutes.get('/', async (c) => {
       return c.json({ error: 'Unauthorized' }, 401);
     }
     
-    const env = c.env as Env;
+    const env = c.env;
     const transactionQueries = new TransactionQueries(env.DB);
     
     // Optional filtering by account_id
@@ -47,7 +44,7 @@ transactionsRoutes.post('/', async (c) => {
       return c.json({ error: 'Account ID and amount are required' }, 400);
     }
     
-    const env = c.env as Env;
+    const env = c.env;
     const transactionQueries = new TransactionQueries(env.DB);
     
     const now = new Date().toISOString();
@@ -81,7 +78,7 @@ transactionsRoutes.get('/:id', async (c) => {
     }
     
     const transactionId = c.req.param('id');
-    const env = c.env as Env;
+    const env = c.env;
     const transactionQueries = new TransactionQueries(env.DB);
     
     const transaction = await transactionQueries.getTransactionById(transactionId);
@@ -111,7 +108,7 @@ transactionsRoutes.put('/:id', async (c) => {
     const transactionId = c.req.param('id');
     const { amount, description, status, date } = await c.req.json();
     
-    const env = c.env as Env;
+    const env = c.env;
     const transactionQueries = new TransactionQueries(env.DB);
     
     // Verify ownership
@@ -149,7 +146,7 @@ transactionsRoutes.delete('/:id', async (c) => {
     }
     
     const transactionId = c.req.param('id');
-    const env = c.env as Env;
+    const env = c.env;
     const transactionQueries = new TransactionQueries(env.DB);
     
     // Verify ownership

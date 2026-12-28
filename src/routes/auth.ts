@@ -1,13 +1,17 @@
 import { Hono } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { UserQueries } from '../db';
 import { hashPassword, verifyPassword, createSession, deleteSession } from '../services/auth.service';
+import type { AppEnv } from '../types';
 
-export interface Env {
-  DB: D1Database;
-  PEPPER: string;
-}
+export const authRoutes = new Hono<AppEnv>();
 
-export const authRoutes = new Hono();
+const SESSION_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: true,
+  sameSite: 'Strict' as const,
+  path: '/',
+};
 
 authRoutes.post('/register', async (c) => {
   try {
@@ -25,7 +29,7 @@ authRoutes.post('/register', async (c) => {
       return c.json({ error: 'Password must be at least 8 characters' }, 400);
     }
     
-    const env = c.env as Env;
+    const env = c.env;
     if (!env.PEPPER) {
       console.error('Registration error: PEPPER environment variable is not configured');
       return c.json({ error: 'Internal server error' }, 500);
@@ -52,8 +56,11 @@ authRoutes.post('/register', async (c) => {
     // Create session
     const sessionId = await createSession(env.DB, userId);
     
-    return c.json({ message: 'User created successfully', user: { id: user.id, username: user.username } }, 201)
-      .header('Set-Cookie', `session_id=${sessionId}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=604800`);
+    setCookie(c, 'session_id', sessionId, {
+      ...SESSION_COOKIE_OPTIONS,
+      maxAge: 604800,
+    });
+    return c.json({ message: 'User created successfully', user: { id: user.id, username: user.username } }, 201);
   } catch (error) {
     console.error('Registration error:', error);
     return c.json({ error: 'Internal server error' }, 500);
@@ -68,7 +75,7 @@ authRoutes.post('/login', async (c) => {
       return c.json({ error: 'Username and password are required' }, 400);
     }
     
-    const env = c.env as Env;
+    const env = c.env;
     if (!env.PEPPER) {
       console.error('Login error: PEPPER environment variable is not configured');
       return c.json({ error: 'Internal server error' }, 500);
@@ -91,8 +98,11 @@ authRoutes.post('/login', async (c) => {
     // Create session
     const sessionId = await createSession(env.DB, user.id);
     
-    return c.json({ message: 'Login successful', user: { id: user.id, username: user.username } })
-      .header('Set-Cookie', `session_id=${sessionId}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=604800`);
+    setCookie(c, 'session_id', sessionId, {
+      ...SESSION_COOKIE_OPTIONS,
+      maxAge: 604800,
+    });
+    return c.json({ message: 'Login successful', user: { id: user.id, username: user.username } });
   } catch (error) {
     console.error('Login error:', error);
     return c.json({ error: 'Internal server error' }, 500);
@@ -101,14 +111,13 @@ authRoutes.post('/login', async (c) => {
 
 authRoutes.post('/logout', async (c) => {
   try {
-    const sessionId = c.getCookie('session_id');
+    const sessionId = getCookie(c, 'session_id');
     if (sessionId) {
-      const env = c.env as Env;
-      await deleteSession(env.DB, sessionId);
+      await deleteSession(c.env.DB, sessionId);
     }
     
-    return c.json({ message: 'Logged out successfully' })
-      .header('Set-Cookie', 'session_id=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0');
+    deleteCookie(c, 'session_id', SESSION_COOKIE_OPTIONS);
+    return c.json({ message: 'Logged out successfully' });
   } catch (error) {
     console.error('Logout error:', error);
     return c.json({ error: 'Internal server error' }, 500);
@@ -122,8 +131,7 @@ authRoutes.get('/me', async (c) => {
       return c.json({ error: 'Unauthorized' }, 401);
     }
     
-    const env = c.env as Env;
-    const userQueries = new UserQueries(env.DB);
+    const userQueries = new UserQueries(c.env.DB);
     const user = await userQueries.getUserById(userId);
     
     if (!user) {

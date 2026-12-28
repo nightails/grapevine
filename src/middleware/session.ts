@@ -1,14 +1,11 @@
-import { MiddlewareHandler } from 'hono';
+import type { MiddlewareHandler } from 'hono';
+import { getCookie } from 'hono/cookie';
 import { validateSession } from '../services/auth.service';
+import type { AppEnv } from '../types';
 
-// Environment interface for D1 binding
-export interface Env {
-  DB: D1Database;
-}
-
-export function createSessionMiddleware(env: Env): MiddlewareHandler {
+export function createSessionMiddleware(env: AppEnv['Bindings']): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    const sessionId = c.getCookie('session_id');
+    const sessionId = getCookie(c, 'session_id');
     
     if (!sessionId) {
       return c.json({ error: 'Unauthorized' }, 401);
@@ -27,16 +24,15 @@ export function createSessionMiddleware(env: Env): MiddlewareHandler {
 }
 
 // Simple version for direct use
-export const sessionMiddleware: MiddlewareHandler = async (c, next) => {
-  const sessionId = c.getCookie('session_id');
+export const sessionMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const sessionId = getCookie(c, 'session_id');
   
   if (!sessionId) {
     return c.json({ error: 'Unauthorized' }, 401);
   }
   
   // Access DB from environment
-  const env = c.env as Env;
-  const userId = await validateSession(env.DB, sessionId);
+  const userId = await validateSession(c.env.DB, sessionId);
   if (!userId) {
     return c.json({ error: 'Unauthorized' }, 401);
   }
