@@ -19,7 +19,7 @@ Grapevine is a personal finance web application built on the [Cloudflare Workers
 - `src/worker.ts` is the application composition root. It configures CORS middleware, redirects `/` to `/login`, binds public authentication routes, applies session middleware to protected endpoints, and mounts the accounts and transactions API routers. Astro-generated static assets are served from `dist` through the Workers assets binding configured in `wrangler.toml`.
 
 ### Middleware
-- `src/middleware/session.ts` intercepts requests to protected routes (`/api/accounts/*`, `/api/transactions/*`). It extracts the `session_id` cookie, validates the session against the D1 database, verifies expiration, and injects the authenticated `userId` into the request context.
+- `src/middleware/session.ts` intercepts requests to protected routes (`/api/auth/me`, `/api/accounts/*`, `/api/transactions/*`). It extracts the `session_id` cookie using Hono's cookie helper, validates the session against the D1 database, verifies expiration, and injects the authenticated `userId` into the request context.
 
 ### Services
 - `src/services/auth.service.ts` encapsulates authentication and cryptographic operations:

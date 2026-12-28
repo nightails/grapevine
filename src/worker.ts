@@ -4,8 +4,9 @@ import { authRoutes } from './routes/auth';
 import { accountsRoutes } from './routes/accounts';
 import { transactionsRoutes } from './routes/transactions';
 import { sessionMiddleware } from './middleware/session';
+import type { AppEnv } from './types';
 
-const app = new Hono();
+const app = new Hono<AppEnv>();
 
 app.use('*', cors());
 
@@ -13,12 +14,13 @@ app.use('*', cors());
 // There is no Astro index page yet, so send the root to the login page.
 app.get('/', (c) => c.redirect('/login'));
 
-// Public auth routes (no session required)
-app.route('/api/auth', authRoutes);
-
 // Apply session middleware to protected routes
+app.use('/api/auth/me', sessionMiddleware);
 app.use('/api/accounts/*', sessionMiddleware);
 app.use('/api/transactions/*', sessionMiddleware);
+
+// Auth routes (login, register, and logout are public; /me is protected above)
+app.route('/api/auth', authRoutes);
 
 // Protected API routes
 app.route('/api/accounts', accountsRoutes);
