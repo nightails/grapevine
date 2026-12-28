@@ -2,7 +2,7 @@
 
 ## Project Scope
 
-Grapevine is a personal finance web application built on the [Cloudflare Workers](https://workers.cloudflare.com/) edge computing platform with [Cloudflare D1](https://developers.cloudflare.com/d1/) serverless SQLite database. It provides a REST API and a static web frontend for managing bank accounts, tracking financial transactions, and user authentication.
+Grapevine is a personal finance web application built on the [Cloudflare Workers](https://workers.cloudflare.com/) edge computing platform with [Cloudflare D1](https://developers.cloudflare.com/d1/) serverless SQLite database. It provides a REST API and a static web frontend for managing bank accounts, tracking financial transactions, and single-owner authentication through Cloudflare Access.
 
 ## Technology Stack
 
@@ -10,26 +10,23 @@ Grapevine is a personal finance web application built on the [Cloudflare Workers
 - **API Framework**: [Hono](https://hono.dev/) web framework for lightweight, performant routing
 - **Language**: TypeScript
 - **Database**: Cloudflare D1 (Edge SQLite)
+- **Authentication**: Cloudflare Access JWT validation with `jose`
 - **Frontend**: [Astro 6](https://astro.build/) static site with [Tailwind CSS 4](https://tailwindcss.com/) via `@tailwindcss/vite`
 - **Build & Deployment**: Wrangler 4 builds and serves the Worker and static assets
 
 ## Components
 
 ### Entry Point & Worker
-- `src/worker.ts` is the application composition root. It configures CORS middleware, redirects `/` to `/login`, binds public authentication routes, applies session middleware to protected endpoints, and mounts the accounts and transactions API routers. Astro-generated static assets are served from `dist` through the Workers assets binding configured in `wrangler.toml`.
+- `src/worker.ts` is the application composition root. It configures CORS middleware, redirects `/` to `/login`, applies Cloudflare Access middleware to `/api/*`, and mounts the auth, accounts, and transactions API routers. Astro-generated static assets are served from `dist` through the Workers assets binding configured in `wrangler.toml`.
 
 ### Middleware
-- `src/middleware/session.ts` intercepts requests to protected routes (`/api/auth/me`, `/api/accounts/*`, `/api/transactions/*`). It extracts the `session_id` cookie using Hono's cookie helper, validates the session against the D1 database, verifies expiration, and injects the authenticated `userId` into the request context.
+- `src/middleware/access.ts` protects all API routes. It reads the `Cf-Access-Jwt-Assertion` header, verifies the JWT signature against the team's JWKS endpoint (`/cdn-cgi/access/certs`), validates the issuer (`ACCESS_TEAM_DOMAIN`) and audience (`ACCESS_AUD`), rejects tokens whose `email` does not match `OWNER_EMAIL`, verifies the single owner row exists, and injects `OWNER_USER_ID` into the request context as `userId`.
 
 ### Services
-- `src/services/auth.service.ts` encapsulates authentication and cryptographic operations:
-  - Password hashing using PBKDF2 with HMAC-SHA256 (600,000 iterations conforming to OWASP recommendations), 16-byte random salts, and secret peppering using the `PEPPER` binding from `env.PEPPER`.
-  - Constant-time hash verification to prevent timing attacks.
-  - Secure session token generation and session management with 7-day expiration lifetimes.
 - `src/services/db.service.ts` provides utility functions (`query`, `queryOne`, `execute`) for executing prepared statements and parameterized queries on Cloudflare D1.
 
 ### API Routes
-- `src/routes/auth.ts`: Handles user registration (`POST /api/auth/register`), user login (`POST /api/auth/login`), logout (`POST /api/auth/logout`), and current user profile retrieval (`GET /api/auth/me`).
+- `src/routes/auth.ts`: Retrieves the current owner profile (`GET /api/auth/me`) and redirects to Cloudflare Access logout (`GET /api/auth/logout`).
 - `src/routes/accounts.ts`: Handles listing user accounts (`GET /api/accounts`), account creation (`POST /api/accounts`), and account deletion with ownership verification (`DELETE /api/accounts/:id`).
 - `src/routes/transactions.ts`: Handles querying transactions with optional account filtering (`GET /api/transactions`), transaction creation (`POST /api/transactions`), individual lookup (`GET /api/transactions/:id`), transaction updating (`PUT /api/transactions/:id`), and transaction deletion (`DELETE /api/transactions/:id`).
 
@@ -38,13 +35,13 @@ Grapevine is a personal finance web application built on the [Cloudflare Workers
   - `UserQueries`: User lookup and creation operations.
   - `AccountQueries`: Account queries and deletion operations.
   - `TransactionQueries`: Transaction queries, insertion, updates, and deletion.
-  - `SessionQueries`: Active session storage, lookup, and deletion.
+  - `SessionQueries`: Legacy session storage code, no longer used for authentication.
   - `models.ts`: TypeScript interface definitions for all database entities.
-- `src/db/migrations/`: SQL migration files defining schema creation and table constraints for users, accounts, transactions, merchants, and sessions.
+- `src/db/migrations/`: SQL migration files defining schema creation, table constraints, and the single-owner user seed.
 
 ### Frontend
 The Astro frontend is in `src/web/`:
-- `pages/login.astro` defines the login page and submits credentials to `POST /api/auth/login`.
+- `pages/login.astro` is the landing page shown after Cloudflare Access authentication. It loads `GET /api/auth/me` and links to the Access logout endpoint.
 - `layouts/BaseLayout.astro` provides the shared page layout, and `styles/global.css` imports Tailwind CSS.
 - `public/` contains static files such as the favicon. Astro builds the pages and public files into `dist/`, which Wrangler serves through the Workers assets binding.
 - `src/frontend/` is a legacy frontend and is not used by the current Astro build.
@@ -57,6 +54,7 @@ The Astro frontend is in `src/web/`:
 
 ## Request & Authentication Flow
 
-1. **Authentication**: Users submit credentials to `/api/auth/register` or `/api/auth/login`. On successful authentication, the server creates a session record in D1 and sets an `HttpOnly`, `Secure`, `SameSite=Strict` cookie named `session_id`.
-2. **Authorization**: Subsequent requests to `/api/accounts/*` and `/api/transactions/*` include the cookie. `sessionMiddleware` verifies the session's validity and attaches `userId` to the request context.
-3. **Data Isolation**: Route handlers scope all query operations strictly to the authenticated `userId`, ensuring complete isolation across users.
+1. **Authentication**: A browser request is intercepted by Cloudflare Access before reaching the Worker. Access authenticates the owner through the configured identity provider and injects a signed `Cf-Access-Jwt-Assertion` header.
+2. **Authorization**: `accessMiddleware` validates the JWT signature, issuer, audience, and expiry, confirms the owner email, and attaches the fixed `OWNER_USER_ID` to the request context.
+3. **Data Ownership**: Route handlers scope all queries to that single owner `userId`. The `users` table contains exactly one row, enforced by a trigger in `006_single_user.sql`.
+4. **Local development**: `wrangler dev` does not have a Cloudflare Access layer in front of it. Developers supply a real Access JWT from `cloudflared access token -app=...` in the `Cf-Access-Jwt-Assertion` header.

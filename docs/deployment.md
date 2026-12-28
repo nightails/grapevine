@@ -1,6 +1,6 @@
 # Cloudflare Deployment
 
-This guide covers deploying Grapevine to Cloudflare Workers with a production Cloudflare D1 database and the Astro-built frontend served through the Workers assets binding.
+This guide covers deploying Grapevine to Cloudflare Workers with a production Cloudflare D1 database, Cloudflare Access authentication, and the Astro-built frontend served through the Workers assets binding.
 
 ## Deployment Overview
 
@@ -8,24 +8,25 @@ Grapevine is a single Cloudflare Worker with two supporting pieces configured in
 
 | Component | Configuration | Purpose |
 | :--- | :--- | :--- |
-| Worker `grapevine` | `name = "grapevine"`, `main = "src/worker.ts"` | Runs the Hono API and redirects `/` to `/login`. |
+| Worker `grapevine` | `name = "grapevine"`, `main = "src/worker.ts"` | Runs the Hono API, validates Cloudflare Access JWTs, and redirects `/` to `/login`. |
 | Static frontend | `[assets] directory = "./dist"` | Serves the static Astro build output from `dist/`. |
 | Frontend build | `[build] command = "npx astro build"` | Builds the Astro site before Wrangler runs or deploys the Worker. |
-| D1 database | `[[d1_databases]] binding = "DB"`, `database_name = "grapevine-db"` | Stores users, accounts, transactions, merchants, and sessions. |
+| D1 database | `[[d1_databases]] binding = "DB"`, `database_name = "grapevine-db"` | Stores the single owner, accounts, transactions, merchants, and the legacy sessions table. |
 
 The production database binding is exposed to the Worker as `env.DB`. The `database_id` in `wrangler.toml` must be replaced with the ID of the production D1 database before deploying.
 
 ## Prerequisites
 
-- A [Cloudflare account](https://dash.cloudflare.com/sign-up) with access to Cloudflare Workers and D1.
+- A [Cloudflare account](https://dash.cloudflare.com/sign-up) with access to Cloudflare Workers, D1, and Zero Trust / Cloudflare Access.
 - [Node.js](https://nodejs.org/) 18+ and npm.
+- [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) for local development with a real Access JWT.
 - Dependencies installed from the repository root:
 
   ```bash
   npm install
   ```
 
-- Wrangler 4 is installed as a project dev dependency (`wrangler` `^4.115.0`), so the commands below use `npx wrangler` and `npm run` scripts.
+- Wrangler 4 is installed as a project dev dependency (`wrangler` `^4.115.0`), so the commands below use `npx wrangler` and `npm` scripts.
 
 ## 1. Authenticate Wrangler
 
@@ -85,42 +86,66 @@ npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/002_accou
 npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/003_transactions.sql
 npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/004_merchants.sql
 npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/005_sessions.sql
+npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/006_single_user.sql
 ```
 
-Verify the tables exist in the remote database:
+`006_single_user.sql` seeds the single owner row (`id = 11111111-1111-1111-1111-111111111111`, `username = owner`, password disabled) and creates the `users_single_row` trigger that prevents a second user from being inserted. If an owner row already exists, the insert is skipped; use that row's `id` as `OWNER_USER_ID`.
+
+Verify the tables exist and inspect the owner without selecting the password column:
 
 ```bash
 npx wrangler d1 execute grapevine-db --remote \
   --command="SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name;"
+
+npx wrangler d1 execute grapevine-db --remote \
+  --command="SELECT id, username, created_at FROM users;"
 ```
 
 You should see `accounts`, `merchants`, `sessions`, `transactions`, and `users`. See [database.md](database.md) for the full schema and relationships.
 
 > **Note:** Apply migrations in filename order because later migrations reference earlier tables with foreign keys. The migration files use `CREATE TABLE IF NOT EXISTS`, but new schema changes should always be added as a new numbered migration file rather than by editing an existing one.
 
-## 4. Configure Production Secrets
+## 4. Configure Cloudflare Access
 
-Production secrets are stored by Cloudflare and are not written to `wrangler.toml` or `.dev.vars`:
+Grapevine uses Cloudflare Access as its only authentication mechanism. The Worker validates the Access JWT and maps it to the single owner row in D1.
+
+### 4.1 Create the Access application
+
+In the Cloudflare Zero Trust dashboard:
+
+1. Open **Access → Applications** and create a **Self-hosted** application.
+2. Set the application domain to the hostname that serves the Worker, for example `grapevine.example.com` or `grapevine.<your-subdomain>.workers.dev`.
+3. Add an **Allow** policy that includes your email address (for example **Include → Emails → you@example.com**). Do not add a bypass policy.
+4. Choose an identity provider. One-time PIN (email code), Google, or GitHub are all suitable.
+5. Set the session duration to your preference.
+6. Copy the application's **Application Audience (AUD) tag**.
+7. Note your Zero Trust **team domain**, for example `https://your-team.cloudflareaccess.com`.
+
+If both a custom domain and the `workers.dev` hostname are enabled, protect the hostname you use and disable `workers_dev` in `wrangler.toml` if you do not want a second public entry point. The Worker rejects requests without a valid Access JWT, but unproxied hostnames still add an unnecessary surface.
+
+### 4.2 Configure Worker values
+
+Set these values in `wrangler.toml` under `[vars]`, or as Worker secrets with `wrangler secret put`:
+
+| Variable | Example | Purpose |
+| :--- | :--- | :--- |
+| `ACCESS_TEAM_DOMAIN` | `https://your-team.cloudflareaccess.com` | JWT issuer and JWKS base URL. |
+| `ACCESS_AUD` | `your-access-application-aud` | Access application AUD tag. |
+| `OWNER_EMAIL` | `you@example.com` | The only email allowed by the Worker. Must match the Access policy. |
+| `OWNER_USER_ID` | `11111111-1111-1111-1111-111111111111` | The seeded `users.id` that owns all accounts and transactions. |
+
+For example, if stored as secrets:
 
 ```bash
-npx wrangler secret put PEPPER
+npx wrangler secret put ACCESS_TEAM_DOMAIN
+npx wrangler secret put ACCESS_AUD
+npx wrangler secret put OWNER_EMAIL
+npx wrangler secret put OWNER_USER_ID
 ```
 
-Enter a strong random value when prompted. For example, generate one with:
+Local development uses the same values from `.dev.vars` (copied from `.dev.vars.example`). Local `.dev.vars` values are not uploaded to Cloudflare. See [environment_variables.md](environment_variables.md) for details.
 
-```bash
-openssl rand -base64 32
-```
-
-Confirm the secret is registered:
-
-```bash
-npx wrangler secret list
-```
-
-Local development secrets live in `.dev.vars` (see `.dev.vars.example`) and are separate from production secrets. See [environment_variables.md](environment_variables.md) for details.
-
-> **Important:** `PEPPER` is required at runtime. The Worker reads it from `env.PEPPER` and passes it to `hashPassword` and `verifyPassword` in `src/services/auth.service.ts`. If it is missing or empty, `/api/auth/register` and `/api/auth/login` return `500`. Changing the pepper after users exist will invalidate their existing password hashes. Keep the same value for the lifetime of the database, or plan a password reset/migration.
+> **Important:** There is no `PEPPER` requirement and no in-app registration or password login. Changing `OWNER_EMAIL` or `OWNER_USER_ID` changes which Access identity and database row the Worker accepts.
 
 ## 5. Build and Deploy
 
@@ -154,20 +179,46 @@ By default the Worker is available at:
 https://grapevine.<your-subdomain>.workers.dev
 ```
 
-Check the main routes:
+### Local development with a real Access JWT (Option B)
+
+`wrangler dev` runs locally without Cloudflare Access in front of it, so local API requests must include a real Access JWT:
 
 ```bash
-# Should redirect (302) to /login
-curl -I https://grapevine.<your-subdomain>.workers.dev/
+# 1. Copy local configuration
+cp .dev.vars.example .dev.vars
+# Fill in ACCESS_TEAM_DOMAIN, ACCESS_AUD, OWNER_EMAIL, OWNER_USER_ID
 
-# Should serve the login page (200)
-curl -I https://grapevine.<your-subdomain>.workers.dev/login
+# 2. Start the local Worker
+npx wrangler dev
 
-# Protected API route without a session cookie should return 401
-curl -i https://grapevine.<your-subdomain>.workers.dev/api/accounts
+# 3. Obtain a real Access token for the deployed Access application
+TOKEN=$(cloudflared access token -app=https://grapevine.example.com)
+
+# 4. Call the local API with the JWT header
+curl -H "Cf-Access-Jwt-Assertion: $TOKEN" http://localhost:8787/api/auth/me
 ```
 
-Then open the site in a browser and smoke-test the full flow: register a user, log in, create an account, and create a transaction. Session cookies are set with `Secure`, so production use must be over HTTPS.
+The Worker fetches the team's JWKS from `https://<team>.cloudflareaccess.com/cdn-cgi/access/certs` and validates the token locally.
+
+### Production checks
+
+```bash
+# Without an Access session, a browser request is redirected by Cloudflare Access
+curl -I https://grapevine.example.com/
+
+# With a valid Access JWT, the current owner is returned
+curl -H "Cf-Access-Jwt-Assertion: $TOKEN" \
+  https://grapevine.example.com/api/auth/me
+```
+
+In production the Access policy runs before the Worker, so an unauthenticated request to `/api/accounts` is redirected to the Access login page instead of reaching the Worker's `401` response. To verify the Worker's own rejection behavior, test against local `wrangler dev` without the header:
+
+```bash
+curl -i http://localhost:8787/api/accounts
+# HTTP/1.1 401 Unauthorized
+```
+
+Then open the site in a browser and smoke-test the full flow: sign in through Cloudflare Access, confirm `/login` shows the owner, create an account, and create a transaction.
 
 ## Optional: Custom Domain
 
@@ -185,11 +236,13 @@ The domain must be on the same Cloudflare account, and a DNS record is created a
 npm run deploy
 ```
 
+If you switch domains, update or create the Cloudflare Access application for the new hostname and update `ACCESS_AUD` if the Access application changes.
+
 ## Updating an Existing Deployment
 
 - **Frontend or Worker code changes:** run `npm run deploy` again.
 - **Database schema changes:** add a new numbered SQL file to `src/db/migrations/`, apply it to the remote database with `npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/<file>.sql`, then deploy any code that depends on it.
-- **Secret changes:** run `npx wrangler secret put PEPPER` again. Changing the pepper invalidates existing password hashes, so only rotate it with a planned password reset/migration.
+- **Access configuration changes:** update the Access application in Zero Trust and, if the AUD tag or team domain changes, update `ACCESS_AUD` / `ACCESS_TEAM_DOMAIN` in `wrangler.toml` or with `npx wrangler secret put` and redeploy.
 
 ## Local vs. Remote Reference
 
@@ -197,7 +250,8 @@ npm run deploy
 | :--- | :--- | :--- |
 | D1 target | Local Wrangler state in `.wrangler/state` | Remote D1 bound via `database_id` in `wrangler.toml` |
 | Migrations | `npx wrangler d1 execute grapevine-db --file=...` (no `--remote`) | `npx wrangler d1 execute grapevine-db --remote --file=...` |
-| Secrets | `.dev.vars` copied from `.dev.vars.example` | `npx wrangler secret put PEPPER` |
+| Authentication | Real Access JWT from `cloudflared access token` sent as `Cf-Access-Jwt-Assertion` | Cloudflare Access in front of the hostname, with JWT validation in the Worker |
+| Configuration | `.dev.vars` copied from `.dev.vars.example` | `[vars]` in `wrangler.toml` or `npx wrangler secret put` |
 | Frontend assets | `dist/` served by Wrangler dev server | `dist/` uploaded to the Workers assets binding |
 | URL | `http://localhost:8787` | `https://grapevine.<your-subdomain>.workers.dev` or custom domain |
 
@@ -210,8 +264,12 @@ npm run deploy
 | `D1_ERROR: no such table: users` (or another table) | Migrations were applied only to the local database, or were not run. | Run all migration files with `--remote` as shown in step 3. |
 | `sh: astro: command not found` or missing module errors | Dependencies are not installed, or Node.js is too old. | Use Node.js 18+ and run `npm install`. |
 | Frontend returns 404 | `dist/` was not built or the assets directory does not match. | Run `npm run build` and confirm `[assets] directory = "./dist"` in `wrangler.toml`. |
-| Logging in does not persist or returns 401 | Cookies are `Secure` and the site is being accessed over plain HTTP, or the session row is missing. | Use the HTTPS `workers.dev` URL or a custom domain, and verify the `sessions` table exists in remote D1. |
-| Registration or login returns `500` | `PEPPER` is missing or empty in the runtime environment. | Set it in `.dev.vars` locally or with `npx wrangler secret put PEPPER` in production, then retry. Check logs with `npx wrangler tail`. |
+| API returns `500 Server configuration error` | One of `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `OWNER_EMAIL`, or `OWNER_USER_ID` is missing. | Set all four in `.dev.vars` locally or in `wrangler.toml` / Worker secrets in production. |
+| API returns `500 Server not initialized` | `OWNER_USER_ID` does not match a row in `users`. | Run `006_single_user.sql` or set `OWNER_USER_ID` to the existing owner row's `id`. |
+| API returns `401 Unauthorized` | Missing or invalid `Cf-Access-Jwt-Assertion`; token expired; issuer/audience mismatch; or local request sent without a header. | Obtain a fresh token with `cloudflared access token -app=...` and verify `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`. Check `npx wrangler tail`. |
+| API returns `403 Forbidden` | JWT email does not match `OWNER_EMAIL`. | Update `OWNER_EMAIL` or the Access policy so both refer to your email. |
+| Browser repeatedly redirects to Access login | The Access policy does not allow the signed-in identity, or the Access application is configured for a different hostname. | Update the Access application domain and Allow policy. |
+| Registration or login forms are missing | Expected: in-app login and registration were removed in favor of Cloudflare Access. | Sign in through Cloudflare Access instead. |
 
 ## Related Documentation
 

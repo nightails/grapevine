@@ -4,71 +4,35 @@
 All API endpoints are relative to `/api`.
 
 ## Website Routes
-Routes outside `/api` serve the static frontend built by Astro and served from `dist/` through the Workers assets binding. The Worker redirects `/` to `/login`; the login page submits credentials to `POST /api/auth/login`.
+Routes outside `/api` serve the static frontend built by Astro and served from `dist/` through the Workers assets binding. The Worker redirects `/` to `/login`, which shows the currently authenticated owner and a sign-out link.
 
 ## Authentication
-Most endpoints require authentication via HTTP-only session cookies. After login or registration, a `session_id` cookie is set automatically.
+All `/api/*` endpoints are protected by Cloudflare Access. A request must pass through Cloudflare Access and include a valid `Cf-Access-Jwt-Assertion` JWT header. The Worker validates the JWT signature, issuer, audience, and expiry, checks that the token email matches `OWNER_EMAIL`, and maps the request to the single seeded `OWNER_USER_ID`. There is no in-app registration, login, password storage, or session cookie.
+
+Local development does not have an Access edge in front of `wrangler dev`; supply a real Access JWT from `cloudflared access token -app=...` in the `Cf-Access-Jwt-Assertion` header.
 
 ---
 
 ## Auth Endpoints
 
-### Register
+### Get Current User
 ```
-POST /api/auth/register
-Content-Type: application/json
-
-{
-  "username": "string (3-50 chars)",
-  "password": "string (min 8 chars)"
-}
-```
-**Response (201):**
-```json
-{
-  "message": "User created successfully",
-  "user": { "id": "uuid", "username": "string" }
-}
-```
-
-### Login
-```
-POST /api/auth/login
-Content-Type: application/json
-
-{
-  "username": "string",
-  "password": "string"
-}
+GET /api/auth/me
+Authorization: Required (Cloudflare Access JWT)
 ```
 **Response (200):**
 ```json
 {
-  "message": "Login successful",
   "user": { "id": "uuid", "username": "string" }
 }
 ```
 
 ### Logout
 ```
-POST /api/auth/logout
+GET /api/auth/logout
+Authorization: Required (Cloudflare Access JWT)
 ```
-**Response (200):**
-```json
-{ "message": "Logged out successfully" }
-```
-
-### Get Current User
-```
-GET /api/auth/me
-Authorization: Required (session cookie)
-```
-**Response (200):**
-```json
-{
-  "user": { "id": "uuid", "username": "string" }
-}
-```
+Redirects to the Cloudflare Access logout URL (`/cdn-cgi/access/logout` on the configured team domain).
 
 ---
 
@@ -219,7 +183,8 @@ All endpoints return JSON error responses:
 
 Common status codes:
 - `400` - Bad Request (validation error)
-- `401` - Unauthorized (missing/invalid session)
+- `401` - Unauthorized (missing or invalid Cloudflare Access JWT)
+- `403` - Forbidden (JWT email does not match the owner)
 - `403` - Forbidden (not owned by user)
 - `404` - Not Found
 - `409` - Conflict (e.g., duplicate username)

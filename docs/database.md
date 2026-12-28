@@ -6,15 +6,17 @@ Grapevine uses [Cloudflare D1](https://developers.cloudflare.com/d1/), a serverl
 
 ### `users`
 
-Stores application user accounts and authentication credentials.
+Stores the single application owner used for data ownership. Authentication is handled by Cloudflare Access, not by a password stored in this table.
 
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | TEXT | PRIMARY KEY | Unique UUID identifier for the user. |
+| `id` | TEXT | PRIMARY KEY | Unique UUID identifier for the owner (must match `OWNER_USER_ID`). |
 | `created_at` | TEXT | NOT NULL | ISO 8601 timestamp of creation. |
 | `updated_at` | TEXT | NOT NULL | ISO 8601 timestamp of last update. |
-| `username` | TEXT | NOT NULL, UNIQUE | User login name (3–50 characters). |
-| `password` | TEXT | NOT NULL | Stored PBKDF2 with HMAC-SHA256 password hash (`salt:hash:iterations`). |
+| `username` | TEXT | NOT NULL, UNIQUE | Display name for the owner. |
+| `password` | TEXT | NOT NULL | Unused placeholder (`disabled`) for the single owner; password login is not implemented. |
+
+The `006_single_user.sql` migration seeds one owner row and adds a `users_single_row` trigger that rejects inserts once a row exists.
 
 ### `accounts`
 
@@ -62,7 +64,7 @@ Stores information about recurring merchants.
 
 ### `sessions`
 
-Stores active authenticated user sessions.
+Legacy table from the previous cookie-session authentication implementation. It is no longer read or written by the application; Cloudflare Access handles authentication.
 
 | Column | Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
@@ -89,6 +91,7 @@ npx wrangler d1 execute grapevine-db --file=src/db/migrations/002_accounts.sql
 npx wrangler d1 execute grapevine-db --file=src/db/migrations/003_transactions.sql
 npx wrangler d1 execute grapevine-db --file=src/db/migrations/004_merchants.sql
 npx wrangler d1 execute grapevine-db --file=src/db/migrations/005_sessions.sql
+npx wrangler d1 execute grapevine-db --file=src/db/migrations/006_single_user.sql
 
 # Production migrations (remote)
 npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/001_users.sql
@@ -96,7 +99,10 @@ npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/002_accou
 npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/003_transactions.sql
 npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/004_merchants.sql
 npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/005_sessions.sql
+npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/006_single_user.sql
 ```
+
+If an owner row already exists, `006_single_user.sql` leaves it unchanged; set `OWNER_USER_ID` to that row's `id`.
 
 ## TypeScript Data Layer
 
