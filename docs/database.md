@@ -82,25 +82,25 @@ Legacy table from the previous cookie-session authentication implementation. It 
 
 ## Migrations
 
-Schema migrations are located in `src/db/migrations/` and executed sequentially using Wrangler:
+Schema migrations are located in `src/db/migrations/`. Run all migrations in filename order with the migration script (`scripts/migrate.mjs`), which executes each SQL file through `wrangler d1 execute` and stops at the first failure:
 
 ```bash
-# Local development migrations
-npx wrangler d1 execute grapevine-db --file=src/db/migrations/001_users.sql
-npx wrangler d1 execute grapevine-db --file=src/db/migrations/002_accounts.sql
-npx wrangler d1 execute grapevine-db --file=src/db/migrations/003_transactions.sql
-npx wrangler d1 execute grapevine-db --file=src/db/migrations/004_merchants.sql
-npx wrangler d1 execute grapevine-db --file=src/db/migrations/005_sessions.sql
-npx wrangler d1 execute grapevine-db --file=src/db/migrations/006_single_user.sql
+# Local development migrations (default)
+npm run migrate
 
 # Production migrations (remote)
-npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/001_users.sql
-npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/002_accounts.sql
-npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/003_transactions.sql
-npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/004_merchants.sql
-npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/005_sessions.sql
-npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/006_single_user.sql
+npm run migrate:remote
 ```
+
+The underlying script can also be invoked directly:
+
+```bash
+node scripts/migrate.mjs          # local
+node scripts/migrate.mjs --remote # remote
+node scripts/migrate.mjs --help   # usage
+```
+
+The script targets the `grapevine-db` D1 database, sorts `src/db/migrations/*.sql` lexicographically, and passes `--remote` to Wrangler only when requested. New migration files are therefore picked up automatically when added to `src/db/migrations/`.
 
 If an owner row already exists, `006_single_user.sql` leaves it unchanged; set `OWNER_USER_ID` to that row's `id`.
 
