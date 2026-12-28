@@ -38,6 +38,7 @@ Grapevine is a personal finance web application built on the [Cloudflare Workers
   - `SessionQueries`: Legacy session storage code, no longer used for authentication.
   - `models.ts`: TypeScript interface definitions for all database entities.
 - `src/db/migrations/`: SQL migration files defining schema creation, table constraints, and the single-owner user seed.
+- `scripts/migrate.mjs`: Runs every SQL file in `src/db/migrations/` in filename order through `wrangler d1 execute`; supports local (default) and `--remote` targets.
 
 ### Frontend
 The Astro frontend is in `src/web/`:
@@ -51,6 +52,7 @@ The Astro frontend is in `src/web/`:
 - `npm run dev` runs `wrangler dev` for local Worker development; Wrangler runs the configured Astro build.
 - `npm run dev:web` runs the Astro development server for frontend-only work.
 - `npm run deploy` builds the site and deploys the Worker with Wrangler.
+- `npm run migrate` runs all local database migrations, and `npm run migrate:remote` runs them against the remote D1 database.
 
 ## Request & Authentication Flow
 
