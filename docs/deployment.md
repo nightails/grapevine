@@ -78,16 +78,13 @@ The `binding` value (`DB`) must stay `DB` because the Worker reads `env.DB`.
 
 The schema migrations in `src/db/migrations/` must be applied to the **remote** D1 database. Without `--remote`, Wrangler writes to the local development database instead.
 
-Run the migration files in order:
+Run all migration files in order with the remote migration script:
 
 ```bash
-npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/001_users.sql
-npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/002_accounts.sql
-npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/003_transactions.sql
-npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/004_merchants.sql
-npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/005_sessions.sql
-npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/006_single_user.sql
+npm run migrate:remote
 ```
+
+`npm run migrate:remote` runs `node scripts/migrate.mjs --remote`, which executes each `src/db/migrations/*.sql` file through `npx wrangler d1 execute grapevine-db --file=... --remote` in filename order and stops at the first failure. To run the script directly, use `node scripts/migrate.mjs --remote` (or `npm run migrate -- --remote`). Without `--remote`, the script applies migrations to the local development database.
 
 `006_single_user.sql` seeds the single owner row (`id = 11111111-1111-1111-1111-111111111111`, `username = owner`, password disabled) and creates the `users_single_row` trigger that prevents a second user from being inserted. If an owner row already exists, the insert is skipped; use that row's `id` as `OWNER_USER_ID`.
 
@@ -241,7 +238,7 @@ If you switch domains, update or create the Cloudflare Access application for th
 ## Updating an Existing Deployment
 
 - **Frontend or Worker code changes:** run `npm run deploy` again.
-- **Database schema changes:** add a new numbered SQL file to `src/db/migrations/`, apply it to the remote database with `npx wrangler d1 execute grapevine-db --remote --file=src/db/migrations/<file>.sql`, then deploy any code that depends on it.
+- **Database schema changes:** add a new numbered SQL file to `src/db/migrations/`, apply all migrations to the remote database with `npm run migrate:remote` (the script runs each file in filename order and is safe to re-run because earlier migrations use `IF NOT EXISTS` and guard the owner seed), then deploy any code that depends on it.
 - **Access configuration changes:** update the Access application in Zero Trust and, if the AUD tag or team domain changes, update `ACCESS_AUD` / `ACCESS_TEAM_DOMAIN` in `wrangler.toml` or with `npx wrangler secret put` and redeploy.
 
 ## Local vs. Remote Reference
@@ -249,7 +246,7 @@ If you switch domains, update or create the Cloudflare Access application for th
 | Setting | Local development (`npx wrangler dev`) | Production |
 | :--- | :--- | :--- |
 | D1 target | Local Wrangler state in `.wrangler/state` | Remote D1 bound via `database_id` in `wrangler.toml` |
-| Migrations | `npx wrangler d1 execute grapevine-db --file=...` (no `--remote`) | `npx wrangler d1 execute grapevine-db --remote --file=...` |
+| Migrations | `npm run migrate` (`node scripts/migrate.mjs`, local) | `npm run migrate:remote` (`node scripts/migrate.mjs --remote`) |
 | Authentication | Real Access JWT from `cloudflared access token` sent as `Cf-Access-Jwt-Assertion` | Cloudflare Access in front of the hostname, with JWT validation in the Worker |
 | Configuration | `.dev.vars` copied from `.dev.vars.example` | `[vars]` in `wrangler.toml` or `npx wrangler secret put` |
 | Frontend assets | `dist/` served by Wrangler dev server | `dist/` uploaded to the Workers assets binding |
@@ -261,7 +258,7 @@ If you switch domains, update or create the Cloudflare Access application for th
 | :--- | :--- | :--- |
 | `Authentication error` / error code `10000` | Wrangler is not logged in or the API token is invalid. | Run `npx wrangler login` or set a valid `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. |
 | `Couldn't find a D1 DB with the name or binding 'DB'` or an invalid database error | `database_id` in `wrangler.toml` is still the placeholder or belongs to another account. | Copy the ID from `npx wrangler d1 list` into `wrangler.toml` and redeploy. |
-| `D1_ERROR: no such table: users` (or another table) | Migrations were applied only to the local database, or were not run. | Run all migration files with `--remote` as shown in step 3. |
+| `D1_ERROR: no such table: users` (or another table) | Migrations were applied only to the local database, or were not run. | Run `npm run migrate:remote` as shown in step 3. |
 | `sh: astro: command not found` or missing module errors | Dependencies are not installed, or Node.js is too old. | Use Node.js 18+ and run `npm install`. |
 | Frontend returns 404 | `dist/` was not built or the assets directory does not match. | Run `npm run build` and confirm `[assets] directory = "./dist"` in `wrangler.toml`. |
 | API returns `500 Server configuration error` | One of `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `OWNER_EMAIL`, or `OWNER_USER_ID` is missing. | Set all four in `.dev.vars` locally or in `wrangler.toml` / Worker secrets in production. |
