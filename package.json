@@ -7,7 +7,8 @@
     "dev": "wrangler dev",
     "dev:web": "astro dev",
     "deploy": "astro build && wrangler deploy",
-    "migrate": "wrangler d1 execute grapevine-db --file=src/db/migrations/",
+    "migrate": "node scripts/migrate.mjs",
+    "migrate:remote": "node scripts/migrate.mjs --remote",
     "types": "tsc --noEmit"
   },
   "devDependencies": {
