@@ -18,13 +18,8 @@ npm install
 # Create a local D1 database
 npx wrangler d1 create grapevine-db
 
-# Run migrations
-npx wrangler d1 execute grapevine-db --file=src/db/migrations/001_users.sql
-npx wrangler d1 execute grapevine-db --file=src/db/migrations/002_accounts.sql
-npx wrangler d1 execute grapevine-db --file=src/db/migrations/003_transactions.sql
-npx wrangler d1 execute grapevine-db --file=src/db/migrations/004_merchants.sql
-npx wrangler d1 execute grapevine-db --file=src/db/migrations/005_sessions.sql
-npx wrangler d1 execute grapevine-db --file=src/db/migrations/006_single_user.sql
+# Run all local migrations
+npm run migrate
 
 # Start local dev server
 npx wrangler dev
@@ -67,6 +62,20 @@ npx wrangler dev
 ```bash
 npm run types
 ```
+
+#### 🗄️ Database Migrations
+
+Apply every SQL file in `src/db/migrations/` in filename order:
+
+```bash
+# Local database
+npm run migrate
+
+# Remote production database
+npm run migrate:remote
+```
+
+See [docs/database.md](docs/database.md) for details.
 
 ### 📚 Documentation
 
