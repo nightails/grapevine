@@ -33,13 +33,7 @@ Then open `http://localhost:8787` in your browser.
 
 ### Deploy to Production
 
-```bash
-# Create production D1 database
-npx wrangler d1 create grapevine-db
-
-# Update wrangler.toml with your database_id
-npx wrangler deploy
-```
+Production deployment requires a Cloudflare D1 database, remote migrations, and Worker secrets before deploying the Worker. Follow the complete step-by-step guide in [docs/deployment.md](docs/deployment.md).
 
 See [docs/api.md](docs/api.md) for the full API documentation.
 
@@ -78,6 +72,7 @@ npm run types
 - [Architecture](docs/architecture.md)
 - [Database](docs/database.md)
 - [Environment variables](docs/environment_variables.md)
+- [Deployment](docs/deployment.md)
 - [API Reference](docs/api.md)
 
 ---

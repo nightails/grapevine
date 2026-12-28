@@ -4,6 +4,7 @@ import { hashPassword, verifyPassword, createSession, deleteSession } from '../s
 
 export interface Env {
   DB: D1Database;
+  PEPPER: string;
 }
 
 export const authRoutes = new Hono();
@@ -25,6 +26,11 @@ authRoutes.post('/register', async (c) => {
     }
     
     const env = c.env as Env;
+    if (!env.PEPPER) {
+      console.error('Registration error: PEPPER environment variable is not configured');
+      return c.json({ error: 'Internal server error' }, 500);
+    }
+
     const userQueries = new UserQueries(env.DB);
     
     // Check if username already exists
@@ -34,7 +40,7 @@ authRoutes.post('/register', async (c) => {
     }
     
     // Hash password and create user
-    const hashedPassword = await hashPassword(password);
+    const hashedPassword = await hashPassword(password, env.PEPPER);
     const now = new Date().toISOString();
     const userId = crypto.randomUUID();
     
@@ -63,6 +69,11 @@ authRoutes.post('/login', async (c) => {
     }
     
     const env = c.env as Env;
+    if (!env.PEPPER) {
+      console.error('Login error: PEPPER environment variable is not configured');
+      return c.json({ error: 'Internal server error' }, 500);
+    }
+
     const userQueries = new UserQueries(env.DB);
     
     // Find user by username
@@ -72,7 +83,7 @@ authRoutes.post('/login', async (c) => {
     }
     
     // Verify password
-    const isValid = await verifyPassword(password, user.password);
+    const isValid = await verifyPassword(password, user.password, env.PEPPER);
     if (!isValid) {
       return c.json({ error: 'Invalid credentials' }, 401);
     }

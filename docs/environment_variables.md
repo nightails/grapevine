@@ -15,7 +15,13 @@ cp .dev.vars.example .dev.vars
 
 | Variable | Required | Description |
 | :--- | :--- | :--- |
-| `PEPPER` | Recommended | Secret pepper string used in cryptographic password hashing (`HMAC-SHA256` key for `PBKDF2`). Set a secure random string for production and local environments. |
+| `PEPPER` | Yes | Secret pepper string used in cryptographic password hashing (`HMAC-SHA256` key for `PBKDF2`). Read from `env.PEPPER` at runtime. Must be set in `.dev.vars` for local development and as a Worker secret in production. Registration and login return `500` if it is missing or empty. Changing it invalidates existing password hashes. |
+
+Example `.dev.vars`:
+
+```bash
+PEPPER=your-random-secret-here
+```
 
 ## Worker Build & Static Assets (`wrangler.toml`)
 
@@ -57,9 +63,11 @@ The application binds to Cloudflare D1 via the `wrangler.toml` file:
 
 ## Production Secrets
 
-For production deployments on Cloudflare Workers, manage secrets securely using the Wrangler CLI:
+For production deployments on Cloudflare Workers, `PEPPER` is a required secret managed with the Wrangler CLI:
 
 ```bash
 # Set production PEPPER secret
 npx wrangler secret put PEPPER
 ```
+
+The value is exposed to the Worker as `env.PEPPER` and is passed to `hashPassword` and `verifyPassword` in `src/services/auth.service.ts`. Local `.dev.vars` values are not uploaded; production secrets must be set separately with `wrangler secret put`.

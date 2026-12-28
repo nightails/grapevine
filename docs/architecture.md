@@ -23,7 +23,7 @@ Grapevine is a personal finance web application built on the [Cloudflare Workers
 
 ### Services
 - `src/services/auth.service.ts` encapsulates authentication and cryptographic operations:
-  - Password hashing using PBKDF2 with HMAC-SHA256 (600,000 iterations conforming to OWASP recommendations), 16-byte random salts, and secret peppering.
+  - Password hashing using PBKDF2 with HMAC-SHA256 (600,000 iterations conforming to OWASP recommendations), 16-byte random salts, and secret peppering using the `PEPPER` binding from `env.PEPPER`.
   - Constant-time hash verification to prevent timing attacks.
   - Secure session token generation and session management with 7-day expiration lifetimes.
 - `src/services/db.service.ts` provides utility functions (`query`, `queryOne`, `execute`) for executing prepared statements and parameterized queries on Cloudflare D1.

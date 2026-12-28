@@ -1,9 +1,6 @@
 import { D1Database } from '@cloudflare/workers-types';
 import { UserQueries, SessionQueries } from '../db';
 
-// Pepper - should be set via environment variable in production
-const PEPPER = 'change-this-to-a-random-secret-in-production';
-
 // PBKDF2 settings - OWASP recommends at least 600,000 iterations
 const PBKDF2_ITERATIONS = 600000;
 const SALT_LENGTH = 16;
@@ -32,14 +29,14 @@ function base64ToUint8Array(base64: string): Uint8Array {
 }
 
 // Hash a password using PBKDF2 with HMAC-SHA256
-export async function hashPassword(password: string): Promise<string> {
+export async function hashPassword(password: string, pepper: string): Promise<string> {
   const salt = generateSalt();
   const saltBase64 = uint8ArrayToBase64(salt);
 
   // Apply pepper using HMAC
   const pepperKey = await crypto.subtle.importKey(
     'raw',
-    new TextEncoder().encode(PEPPER),
+    new TextEncoder().encode(pepper),
     { name: 'HMAC', hash: 'SHA-256' },
     false,
     ['sign']
@@ -75,7 +72,7 @@ export async function hashPassword(password: string): Promise<string> {
 }
 
 // Verify a password against a stored hash
-export async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
+export async function verifyPassword(password: string, storedHash: string, pepper: string): Promise<boolean> {
   const parts = storedHash.split(':');
   if (parts.length !== 3) {
     return false;
@@ -89,7 +86,7 @@ export async function verifyPassword(password: string, storedHash: string): Prom
   // Apply pepper using HMAC
   const pepperKey = await crypto.subtle.importKey(
     'raw',
-    new TextEncoder().encode(PEPPER),
+    new TextEncoder().encode(pepper),
     { name: 'HMAC', hash: 'SHA-256' },
     false,
     ['sign']
