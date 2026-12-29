@@ -13,7 +13,7 @@ Grapevine is a single Cloudflare Worker with two supporting pieces configured in
 | Frontend build | `[build] command = "npx astro build"` | Builds the Astro site before `cf` runs or deploys the Worker. |
 | D1 database | `[[d1_databases]] binding = "DB"`, `database_name = "grapevine-db"` | Stores the single owner, accounts, transactions, merchants, and the legacy sessions table. |
 
-The production database binding is exposed to the Worker as `env.DB`. Do **not** hardcode the production `database_id` in `wrangler.toml`; keep the placeholder committed and provide the real ID through the `CLOUDFLARE_D1_DATABASE_ID` GitHub Actions secret (see [2. Create the Production D1 Database](#2-create-the-production-d1-database)).
+The production database binding is exposed to the Worker as `env.DB`. Do **not** hardcode the production `database_id` in `wrangler.toml`; keep the placeholder committed and provide the real ID at deploy time through the `CLOUDFLARE_D1_DATABASE_ID` environment variable (see [2. Create the Production D1 Database](#2-create-the-production-d1-database)).
 
 > **Cloudflare CLI (`cf`)**: The commands in this guide use `cf`, Cloudflare's default CLI. The repository still has a `wrangler.toml` configuration, so run `cf migrate --dry-run` and then `cf migrate` once to convert it to `cloudflare.config.ts` before using `cf dev`, `cf build`, or `cf deploy`. Resource commands such as `cf d1`, `cf workers secrets`, `cf workers deployments`, and `cf observability` work without migrating.
 
@@ -52,14 +52,12 @@ cf auth whoami
 
 `cf` keeps its own credentials and does not reuse a Wrangler login.
 
-For non-interactive environments such as CI, set a Cloudflare API token with Workers and D1 permissions instead of using `cf auth login`:
+For non-interactive use, such as scripts, set a Cloudflare API token with Workers and D1 permissions instead of using `cf auth login`:
 
 ```bash
 export CLOUDFLARE_API_TOKEN="your-api-token"
 export CLOUDFLARE_ACCOUNT_ID="your-account-id"
 ```
-
-In GitHub Actions, store these as repository secrets named `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
 ## 2. Create the Production D1 Database
 
@@ -75,13 +73,7 @@ cf d1 create --name grapevine-db
 cf d1 list
 ```
 
-Do **not** write the returned `database_id` into `wrangler.toml`. Store it as a GitHub Actions repository secret named `CLOUDFLARE_D1_DATABASE_ID`:
-
-```bash
-gh secret set CLOUDFLARE_D1_DATABASE_ID --body "<database-id>"
-```
-
-You can also add it in GitHub under **Settings → Secrets and variables → Actions → New repository secret**. Keep `wrangler.toml` on the placeholder value:
+Do **not** write the returned `database_id` into `wrangler.toml`, because this repository is public. Keep the ID in a password manager or another private location, and export it as `CLOUDFLARE_D1_DATABASE_ID` when you need it (see [Injecting the database ID for manual commands](#injecting-the-database-id-for-manual-commands) below). Keep `wrangler.toml` on the placeholder value:
 
 ```toml
 [[d1_databases]]
@@ -90,7 +82,7 @@ database_name = "grapevine-db"
 database_id = "your-database-id-here"
 ```
 
-The `binding` value (`DB`) must stay `DB` because the Worker reads `env.DB`. The [GitHub Actions deployment workflow](#github-actions-deployment-workflow) replaces the `database_id` placeholder with the secret value on the runner, so the real production database ID is never committed to the repository.
+The `binding` value (`DB`) must stay `DB` because the Worker reads `env.DB`. The commands in the next subsection replace the `database_id` placeholder only while they run, so the real production database ID is never committed to the repository.
 
 ### Injecting the database ID for manual commands
 
@@ -102,8 +94,8 @@ export CLOUDFLARE_D1_DATABASE_ID="<database-id>"
 # Remote migrations
 node scripts/with-d1-database-id.mjs npm run migrate:remote
 
-# Production deploy
-node scripts/with-d1-database-id.mjs npx cf deploy
+# Production deploy (also needs the Access values from step 4.3)
+node scripts/with-d1-database-id.mjs node scripts/with-worker-vars.mjs npx cf deploy
 ```
 
 Run `git status` after the command finishes. `wrangler.toml` should not be listed as modified. Never commit `wrangler.toml` while it contains the real database ID.
@@ -167,24 +159,27 @@ Keep these values for the next step. The AUD tag stays the same unless you delet
 
 ### 4.3 Set the Worker values in `wrangler.toml`
 
-Set these values under `[vars]` in `wrangler.toml` before the first deploy. The Worker does not exist until Section 5, so Worker secrets cannot be set yet.
+Grapevine reads these values from the `[vars]` block of `wrangler.toml` when it is deployed. The committed `wrangler.toml` keeps placeholder values. Set the real values in your shell, and `scripts/with-worker-vars.mjs` writes them into `[vars]` only while the command runs, then restores the placeholders:
 
-| Variable | Example | Purpose |
+| Environment variable | Example | Purpose |
 | :--- | :--- | :--- |
 | `ACCESS_TEAM_DOMAIN` | `https://team-name.cloudflareaccess.com` | JWT issuer and JWKS base URL. Include `https://`. |
 | `ACCESS_AUD` | `your-access-application-aud` | Access application AUD tag from step 4.2. |
 | `OWNER_EMAIL` | `you@example.com` | The only email allowed by the Worker. Must match the Access policy. |
 | `OWNER_USER_ID` | `11111111-1111-1111-1111-111111111111` | The seeded `users.id` that owns all accounts and transactions. |
 
-```toml
-[vars]
-ACCESS_TEAM_DOMAIN = "https://team-name.cloudflareaccess.com"
-ACCESS_AUD = "your-access-application-aud"
-OWNER_EMAIL = "you@example.com"
-OWNER_USER_ID = "11111111-1111-1111-1111-111111111111"
+```bash
+export ACCESS_TEAM_DOMAIN="https://team-name.cloudflareaccess.com"
+export ACCESS_AUD="<aud-tag-from-step-4.2>"
+export OWNER_EMAIL="you@example.com"
+export OWNER_USER_ID="11111111-1111-1111-1111-111111111111"
+
+export CLOUDFLARE_D1_DATABASE_ID="<database-id>"
+
+node scripts/with-d1-database-id.mjs node scripts/with-worker-vars.mjs npx cf deploy
 ```
 
-If you prefer to keep these values out of the repository, store them as Worker secrets after the first deploy instead (see [Store Access values as secrets](#store-access-values-as-secrets-optional) in Section 5).
+The Worker does not exist until Section 5, so these values are used on the first deploy. Do not edit the `[vars]` block with real values, because they would be committed. If you prefer to store them as Worker secrets instead, see [Store Access values as secrets](#store-access-values-as-secrets-optional) in Section 5.
 
 Local development uses the same values from `.dev.vars` (copied from `.dev.vars.example`). Local `.dev.vars` values are not uploaded to Cloudflare. See [environment_variables.md](environment_variables.md) for details.
 
@@ -192,10 +187,10 @@ Local development uses the same values from `.dev.vars` (copied from `.dev.vars.
 
 ## 5. Build and Deploy
 
-Build the Astro frontend and deploy the Worker:
+Build the Astro frontend and deploy the Worker. Wrap the command with both scripts: the database script injects the D1 ID from step 2, and the variable script injects the Access values from step 4.3. If you store the Access values as Worker secrets instead, you only need the database script:
 
 ```bash
-cf deploy
+node scripts/with-d1-database-id.mjs node scripts/with-worker-vars.mjs npx cf deploy
 ```
 
 `cf deploy` builds the project and uploads the Worker bundle together with the contents of `./dist` through the assets binding. Astro writes the static frontend to `dist/` (configured in `astro.config.mjs`).
@@ -221,61 +216,11 @@ In a terminal, `cf` prompts for the secret type and value. In CI or a script, pa
 echo "$ACCESS_TEAM_DOMAIN" | cf workers secrets update ACCESS_TEAM_DOMAIN --worker grapevine --type secret_text
 ```
 
-If you use secrets, remove the matching entries from `[vars]` in `wrangler.toml` so that the committed file does not contain them.
+If you use secrets, stop exporting the matching environment variables for `scripts/with-worker-vars.mjs`. Secrets set with `cf workers secrets update` are not stored in the repository. Do not put real values in `[vars]`.
 
-### GitHub Actions deployment workflow
+### Automatic deploys (future)
 
-Store these repository secrets before deploying from GitHub Actions:
-
-| Secret | Value |
-| :--- | :--- |
-| `CLOUDFLARE_API_TOKEN` | A Cloudflare API token with Workers and D1 permissions. |
-| `CLOUDFLARE_ACCOUNT_ID` | The Cloudflare account ID that owns the Worker and D1 database. |
-| `CLOUDFLARE_D1_DATABASE_ID` | The production D1 database ID returned by `cf d1 create` / `cf d1 list`. |
-
-Add a workflow such as `.github/workflows/deploy.yml`:
-
-```yaml
-name: Deploy
-
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-
-      - run: npm ci
-
-      - name: Inject D1 database ID
-        env:
-          CLOUDFLARE_D1_DATABASE_ID: ${{ secrets.CLOUDFLARE_D1_DATABASE_ID }}
-        run: |
-          set -euo pipefail
-          : "${CLOUDFLARE_D1_DATABASE_ID:?CLOUDFLARE_D1_DATABASE_ID secret is not set}"
-          sed -E "s|^database_id = .*|database_id = \"${CLOUDFLARE_D1_DATABASE_ID}\"|" wrangler.toml > wrangler.toml.tmp
-          mv wrangler.toml.tmp wrangler.toml
-
-      - name: Apply remote migrations
-        run: npm run migrate:remote
-
-      - name: Deploy
-        run: npx cf deploy
-```
-
-The `Inject D1 database ID` step replaces the `database_id` placeholder in `wrangler.toml` only inside the GitHub Actions runner. The committed `wrangler.toml` keeps `database_id = "your-database-id-here"`, so the production database ID is never stored in the repository.
+Deployment is manual for now. Nothing deploys automatically when you push to GitHub. A future option is Cloudflare Workers Builds, which connects the repository to the Worker in the Cloudflare dashboard (**Workers & Pages** > your Worker > **Settings** > **Builds**) and deploys on each push. Before enabling it, configure the database ID and Access values as build variables in the dashboard, so that the committed placeholders are not deployed.
 
 ## 6. Verify the Deployment
 
@@ -360,19 +305,19 @@ If you switch domains, update or create the Cloudflare Access application for th
 
 ## Updating an Existing Deployment
 
-- **Frontend or Worker code changes:** run `cf deploy` again (or `npm run deploy` until the project is migrated to `cf`), or push to `main` to trigger the GitHub Actions workflow.
+- **Frontend or Worker code changes:** run the deploy command from Section 5 with both wrapper scripts. You can also use `npm run deploy` until the project is migrated to `cf`, but it doesn't inject the D1 ID or the Access values.
 - **Database schema changes:** add a new numbered SQL file to `src/db/migrations/`, apply all migrations to the remote database with `npm run migrate:remote` (the script runs each file in filename order and is safe to re-run because earlier migrations use `IF NOT EXISTS` and guard the owner seed), then deploy any code that depends on it.
-- **Database binding changes:** update the `CLOUDFLARE_D1_DATABASE_ID` repository secret and redeploy. Do not hardcode the new ID in `wrangler.toml`.
-- **Access configuration changes:** update the Access application in Zero Trust and, if the AUD tag or team domain changes, update `ACCESS_AUD` / `ACCESS_TEAM_DOMAIN` in `wrangler.toml` or with `cf workers secrets update <SECRET_NAME> --worker grapevine` and redeploy.
+- **Database binding changes:** update the value you export as `CLOUDFLARE_D1_DATABASE_ID` and redeploy. Do not hardcode the new ID in `wrangler.toml`.
+- **Access configuration changes:** update the Access application in Zero Trust and, if the AUD tag or team domain changes, update the matching environment variable (`ACCESS_AUD` or `ACCESS_TEAM_DOMAIN`) and redeploy, or update the Worker secret with `cf workers secrets update <SECRET_NAME> --worker grapevine`.
 
 ## Local vs. Remote Reference
 
 | Setting | Local development (`cf dev`) | Production |
 | :--- | :--- | :--- |
-| D1 target | Local development state in `.wrangler/state` | Remote D1 bound via `database_id` injected from the `CLOUDFLARE_D1_DATABASE_ID` GitHub secret at deploy time |
+| D1 target | Local development state in `.wrangler/state` | Remote D1 bound via `database_id` injected from the `CLOUDFLARE_D1_DATABASE_ID` environment variable while the command runs |
 | Migrations | `npm run migrate` (`node scripts/migrate.mjs`, local) | `npm run migrate:remote` (`node scripts/migrate.mjs --remote`) |
 | Authentication | Real Access JWT from `cloudflared access token` sent as `Cf-Access-Jwt-Assertion` | Cloudflare Access in front of the hostname, with JWT validation in the Worker |
-| Configuration | `.dev.vars` copied from `.dev.vars.example` | GitHub Actions secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID`), `[vars]` in `wrangler.toml`, or `cf workers secrets update <SECRET_NAME> --worker grapevine` |
+| Configuration | `.dev.vars` copied from `.dev.vars.example` | Environment variables exported in your shell (`CLOUDFLARE_D1_DATABASE_ID` and the Access values), `cf auth login` credentials, and optional `cf workers secrets update <SECRET_NAME> --worker grapevine` |
 | Frontend assets | `dist/` served by the local dev server | `dist/` uploaded to the Workers assets binding |
 | URL | `http://localhost:8787` | `https://grapevine.<your-subdomain>.workers.dev` or custom domain |
 
@@ -381,7 +326,7 @@ If you switch domains, update or create the Cloudflare Access application for th
 | Symptom | Likely cause | Fix |
 | :--- | :--- | :--- |
 | `Authentication error` / error code `10000` | `cf` is not logged in or the API token is invalid. | Run `cf auth login` or set a valid `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. |
-| `Couldn't find a D1 DB with the name or binding 'DB'` or an invalid database error | The `CLOUDFLARE_D1_DATABASE_ID` GitHub secret is missing, still the placeholder, or belongs to another account. | Set `CLOUDFLARE_D1_DATABASE_ID` from `cf d1 list` as a repository secret and redeploy. |
+| `Couldn't find a D1 DB with the name or binding 'DB'` or an invalid database error | The `CLOUDFLARE_D1_DATABASE_ID` environment variable is not set, is wrong, or belongs to another account. | Export `CLOUDFLARE_D1_DATABASE_ID` from `cf d1 list`, run the command through `scripts/with-d1-database-id.mjs`, and redeploy. |
 | `cf dev` or `cf deploy` stops and asks to run `cf migrate` | The project still has `wrangler.toml` and no `cloudflare.config.ts`. | Run `cf migrate --dry-run`, then `cf migrate`, or keep using the existing Wrangler scripts until migrated. |
 | `D1_ERROR: no such table: users` (or another table) | Migrations were applied only to the local database, or were not run. | Run `npm run migrate:remote` as shown in step 3. |
 | `sh: astro: command not found` or missing module errors | Dependencies are not installed, or Node.js is too old. | Use Node.js 18+ and run `npm install`. |
