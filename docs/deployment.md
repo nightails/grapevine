@@ -86,7 +86,7 @@ The `binding` value (`DB`) must stay `DB` because the Worker reads `env.DB`. The
 
 ### Injecting the database ID for manual commands
 
-When running a local command that needs the production database ID, such as `npm run migrate:remote` or `cf deploy`, wrap the command with `scripts/with-d1-database-id.mjs`. The script sets `database_id` in `wrangler.toml` from `CLOUDFLARE_D1_DATABASE_ID`, runs the command, and restores the committed placeholder when the command finishes, including when it fails or is interrupted with Ctrl+C:
+When running a local command that needs the production database ID, such as `npm run migrate:remote` or `npm run deploy`, wrap the command with `scripts/with-d1-database-id.mjs`. The script sets `database_id` in `wrangler.toml` from `CLOUDFLARE_D1_DATABASE_ID`, runs the command, and restores the committed placeholder when the command finishes, including when it fails or is interrupted with Ctrl+C:
 
 ```bash
 export CLOUDFLARE_D1_DATABASE_ID="<database-id>"
@@ -95,7 +95,7 @@ export CLOUDFLARE_D1_DATABASE_ID="<database-id>"
 node scripts/with-d1-database-id.mjs npm run migrate:remote
 
 # Production deploy (also needs the Access values from step 4.3)
-node scripts/with-d1-database-id.mjs node scripts/with-worker-vars.mjs npx cf deploy
+node scripts/with-d1-database-id.mjs node scripts/with-worker-vars.mjs npm run deploy
 ```
 
 Run `git status` after the command finishes. `wrangler.toml` should not be listed as modified. Never commit `wrangler.toml` while it contains the real database ID.
@@ -176,10 +176,10 @@ export OWNER_USER_ID="11111111-1111-1111-1111-111111111111"
 
 export CLOUDFLARE_D1_DATABASE_ID="<database-id>"
 
-node scripts/with-d1-database-id.mjs node scripts/with-worker-vars.mjs npx cf deploy
+node scripts/with-d1-database-id.mjs node scripts/with-worker-vars.mjs npm run deploy
 ```
 
-The Worker does not exist until Section 5, so these values are used on the first deploy. Do not edit the `[vars]` block with real values, because they would be committed. If you prefer to store them as Worker secrets instead, see [Store Access values as secrets](#store-access-values-as-secrets-optional) in Section 5.
+The Worker does not exist until Section 5, so these values are used on the first deploy. The deploy command is shown in Section 5. Do not edit the `[vars]` block with real values, because they would be committed. If you prefer to store them as Worker secrets instead, see [Store Access values as secrets](#store-access-values-as-secrets-optional) in Section 5.
 
 Local development uses the same values from `.dev.vars` (copied from `.dev.vars.example`). Local `.dev.vars` values are not uploaded to Cloudflare. See [environment_variables.md](environment_variables.md) for details.
 
@@ -187,17 +187,25 @@ Local development uses the same values from `.dev.vars` (copied from `.dev.vars.
 
 ## 5. Build and Deploy
 
-Build the Astro frontend and deploy the Worker. Wrap the command with both scripts: the database script injects the D1 ID from step 2, and the variable script injects the Access values from step 4.3. If you store the Access values as Worker secrets instead, you only need the database script:
+Deploy the Worker with Wrangler. Wrap the command with both scripts: the database script injects the D1 ID from step 2, and the variable script injects the Access values from step 4.3. If you store the Access values as Worker secrets instead, you only need the database script:
 
 ```bash
-node scripts/with-d1-database-id.mjs node scripts/with-worker-vars.mjs npx cf deploy
+node scripts/with-d1-database-id.mjs node scripts/with-worker-vars.mjs npm run deploy
 ```
 
-`cf deploy` builds the project and uploads the Worker bundle together with the contents of `./dist` through the assets binding. Astro writes the static frontend to `dist/` (configured in `astro.config.mjs`).
+`npm run deploy` runs `astro build` to write the static frontend to `dist/`, then `wrangler deploy`, which uploads the Worker bundle together with the contents of `./dist` through the assets binding.
 
-To build without deploying, run `cf build`. It writes Build Output to `.cloudflare/output/v1/`, which can be deployed later with `cf deploy --prebuilt`.
-
-> The existing `npm run deploy` script still uses the Wrangler CLI until you migrate the project with `cf migrate` and update the script to use `cf`.
+> **Note for future: switching the deploy to `cf`.** Deploys use Wrangler for now because `cf` can't build this project yet:
+>
+> - `cf build` delegates to `astro build`, which only builds the static site. It writes nothing to `.cloudflare/output/`, so `cf deploy` fails with "No Build Output found".
+> - `cf` reads `cloudflare.config.ts`, but Wrangler reads `wrangler.toml`. The wrapper scripts edit `wrangler.toml`, so they don't affect `cf` commands. `cloudflare.config.ts` still has placeholder values.
+>
+> Before switching, verify with `cf docs search` and then:
+>
+> 1. Set up a Cloudflare Vite build (`@cloudflare/vite-plugin`) so `cf build` produces Worker build output.
+> 2. Import the entrypoint with `with { type: "cf-worker" }` instead of a string path in `cloudflare.config.ts`.
+> 3. Have `cloudflare.config.ts` read the D1 ID and Access values from `process.env`, or use the Worker secrets approach.
+> 4. Replace the Wrangler deploy commands in this guide with `cf deploy`, and run `cf build` or `cf deploy --prebuilt` to check the output first.
 
 ### Store Access values as secrets (optional)
 
@@ -305,7 +313,7 @@ If you switch domains, update or create the Cloudflare Access application for th
 
 ## Updating an Existing Deployment
 
-- **Frontend or Worker code changes:** run the deploy command from Section 5 with both wrapper scripts. You can also use `npm run deploy` until the project is migrated to `cf`, but it doesn't inject the D1 ID or the Access values.
+- **Frontend or Worker code changes:** run the deploy command from Section 5, which wraps `npm run deploy` with both scripts. Running `npm run deploy` on its own would deploy the placeholder values.
 - **Database schema changes:** add a new numbered SQL file to `src/db/migrations/`, apply all migrations to the remote database with `npm run migrate:remote` (the script runs each file in filename order and is safe to re-run because earlier migrations use `IF NOT EXISTS` and guard the owner seed), then deploy any code that depends on it.
 - **Database binding changes:** update the value you export as `CLOUDFLARE_D1_DATABASE_ID` and redeploy. Do not hardcode the new ID in `wrangler.toml`.
 - **Access configuration changes:** update the Access application in Zero Trust and, if the AUD tag or team domain changes, update the matching environment variable (`ACCESS_AUD` or `ACCESS_TEAM_DOMAIN`) and redeploy, or update the Worker secret with `cf workers secrets update <SECRET_NAME> --worker grapevine`.
