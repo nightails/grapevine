@@ -94,22 +94,19 @@ The `binding` value (`DB`) must stay `DB` because the Worker reads `env.DB`. The
 
 ### Injecting the database ID for manual commands
 
-When running a local command that needs the production database ID, such as `npm run migrate:remote` or `cf deploy`, substitute the value from your environment into the working copy of `wrangler.toml` temporarily and restore it afterwards:
+When running a local command that needs the production database ID, such as `npm run migrate:remote` or `cf deploy`, wrap the command with `scripts/with-d1-database-id.mjs`. The script sets `database_id` in `wrangler.toml` from `CLOUDFLARE_D1_DATABASE_ID`, runs the command, and restores the committed placeholder when the command finishes, including when it fails or is interrupted with Ctrl+C:
 
 ```bash
 export CLOUDFLARE_D1_DATABASE_ID="<database-id>"
-cp wrangler.toml wrangler.toml.bak
-sed -E "s|^database_id = .*|database_id = \"${CLOUDFLARE_D1_DATABASE_ID}\"|" wrangler.toml > wrangler.toml.tmp
-mv wrangler.toml.tmp wrangler.toml
 
-# Run the remote command, for example:
-npm run migrate:remote
+# Remote migrations
+node scripts/with-d1-database-id.mjs npm run migrate:remote
 
-# Restore the committed placeholder
-mv wrangler.toml.bak wrangler.toml
+# Production deploy
+node scripts/with-d1-database-id.mjs npx cf deploy
 ```
 
-Never commit `wrangler.toml` while it contains the real database ID.
+Run `git status` after the command finishes. `wrangler.toml` should not be listed as modified. Never commit `wrangler.toml` while it contains the real database ID.
 
 ## 3. Apply Remote Migrations
 
@@ -168,31 +165,26 @@ If you use a custom domain, Access must protect that hostname. If you also keep 
 
 Keep these values for the next step. The AUD tag stays the same unless you delete and recreate the Access application.
 
-### 4.3 Configure Worker values
+### 4.3 Set the Worker values in `wrangler.toml`
 
-Set these values in `wrangler.toml` under `[vars]`, or as Worker secrets with `cf workers secrets update <SECRET_NAME> --worker grapevine`:
+Set these values under `[vars]` in `wrangler.toml` before the first deploy. The Worker does not exist until Section 5, so Worker secrets cannot be set yet.
 
 | Variable | Example | Purpose |
 | :--- | :--- | :--- |
-| `ACCESS_TEAM_DOMAIN` | `https://your-team.cloudflareaccess.com` | JWT issuer and JWKS base URL. |
-| `ACCESS_AUD` | `your-access-application-aud` | Access application AUD tag. |
+| `ACCESS_TEAM_DOMAIN` | `https://team-name.cloudflareaccess.com` | JWT issuer and JWKS base URL. Include `https://`. |
+| `ACCESS_AUD` | `your-access-application-aud` | Access application AUD tag from step 4.2. |
 | `OWNER_EMAIL` | `you@example.com` | The only email allowed by the Worker. Must match the Access policy. |
 | `OWNER_USER_ID` | `11111111-1111-1111-1111-111111111111` | The seeded `users.id` that owns all accounts and transactions. |
 
-For example, if stored as secrets:
-
-```bash
-cf workers secrets update ACCESS_TEAM_DOMAIN --worker grapevine
-cf workers secrets update ACCESS_AUD --worker grapevine
-cf workers secrets update OWNER_EMAIL --worker grapevine
-cf workers secrets update OWNER_USER_ID --worker grapevine
+```toml
+[vars]
+ACCESS_TEAM_DOMAIN = "https://team-name.cloudflareaccess.com"
+ACCESS_AUD = "your-access-application-aud"
+OWNER_EMAIL = "you@example.com"
+OWNER_USER_ID = "11111111-1111-1111-1111-111111111111"
 ```
 
-In a terminal, `cf` prompts for the secret type and value. In CI or a script, pass `--type secret_text` and pipe the value through standard input:
-
-```bash
-echo "$ACCESS_TEAM_DOMAIN" | cf workers secrets update ACCESS_TEAM_DOMAIN --worker grapevine --type secret_text
-```
+If you prefer to keep these values out of the repository, store them as Worker secrets after the first deploy instead (see [Store Access values as secrets](#store-access-values-as-secrets-optional) in Section 5).
 
 Local development uses the same values from `.dev.vars` (copied from `.dev.vars.example`). Local `.dev.vars` values are not uploaded to Cloudflare. See [environment_variables.md](environment_variables.md) for details.
 
@@ -211,6 +203,25 @@ cf deploy
 To build without deploying, run `cf build`. It writes Build Output to `.cloudflare/output/v1/`, which can be deployed later with `cf deploy --prebuilt`.
 
 > The existing `npm run deploy` script still uses the Wrangler CLI until you migrate the project with `cf migrate` and update the script to use `cf`.
+
+### Store Access values as secrets (optional)
+
+After the first deploy, the `grapevine` Worker exists and you can move the Access values out of `wrangler.toml` into Worker secrets:
+
+```bash
+cf workers secrets update ACCESS_TEAM_DOMAIN --worker grapevine
+cf workers secrets update ACCESS_AUD --worker grapevine
+cf workers secrets update OWNER_EMAIL --worker grapevine
+cf workers secrets update OWNER_USER_ID --worker grapevine
+```
+
+In a terminal, `cf` prompts for the secret type and value. In CI or a script, pass `--type secret_text` and pipe the value through standard input:
+
+```bash
+echo "$ACCESS_TEAM_DOMAIN" | cf workers secrets update ACCESS_TEAM_DOMAIN --worker grapevine --type secret_text
+```
+
+If you use secrets, remove the matching entries from `[vars]` in `wrangler.toml` so that the committed file does not contain them.
 
 ### GitHub Actions deployment workflow
 
