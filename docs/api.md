@@ -9,7 +9,7 @@ Routes outside `/api` serve the static frontend built by Astro and served from `
 ## Authentication
 All `/api/*` endpoints are protected by Cloudflare Access. A request must pass through Cloudflare Access and include a valid `Cf-Access-Jwt-Assertion` JWT header. The Worker validates the JWT signature, issuer, audience, and expiry, checks that the token email matches `OWNER_EMAIL`, and maps the request to the single seeded `OWNER_USER_ID`. There is no in-app registration, login, password storage, or session cookie.
 
-Local development does not have an Access edge in front of `wrangler dev`; supply a real Access JWT from `cloudflared access token -app=...` in the `Cf-Access-Jwt-Assertion` header.
+Local development does not have an Access edge in front of `cf dev`; supply a real Access JWT from `cloudflared access token -app=...` in the `Cf-Access-Jwt-Assertion` header.
 
 ---
 

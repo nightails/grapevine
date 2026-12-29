@@ -12,7 +12,7 @@ Grapevine is a personal finance web application built on the [Cloudflare Workers
 - **Database**: Cloudflare D1 (Edge SQLite)
 - **Authentication**: Cloudflare Access JWT validation with `jose`
 - **Frontend**: [Astro 6](https://astro.build/) static site with [Tailwind CSS 4](https://tailwindcss.com/) via `@tailwindcss/vite`
-- **Build & Deployment**: Wrangler 4 builds and serves the Worker and static assets
+- **Build & Deployment**: Cloudflare CLI (`cf`) builds, serves, and deploys the Worker and static assets (the repository still uses a `wrangler.toml` configuration until it is migrated with `cf migrate`)
 
 ## Components
 
@@ -38,20 +38,20 @@ Grapevine is a personal finance web application built on the [Cloudflare Workers
   - `SessionQueries`: Legacy session storage code, no longer used for authentication.
   - `models.ts`: TypeScript interface definitions for all database entities.
 - `src/db/migrations/`: SQL migration files defining schema creation, table constraints, and the single-owner user seed.
-- `scripts/migrate.mjs`: Runs every SQL file in `src/db/migrations/` in filename order through `wrangler d1 execute`; supports local (default) and `--remote` targets.
+- `scripts/migrate.mjs`: Runs every SQL file in `src/db/migrations/` in filename order through the project's Wrangler `d1 execute` command; supports local (default) and `--remote` targets.
 
 ### Frontend
 The Astro frontend is in `src/web/`:
 - `pages/login.astro` is the landing page shown after Cloudflare Access authentication. It loads `GET /api/auth/me` and links to the Access logout endpoint.
 - `layouts/BaseLayout.astro` provides the shared page layout, and `styles/global.css` imports Tailwind CSS.
-- `public/` contains static files such as the favicon. Astro builds the pages and public files into `dist/`, which Wrangler serves through the Workers assets binding.
+- `public/` contains static files such as the favicon. Astro builds the pages and public files into `dist/`, which the Worker serves through the Workers assets binding.
 - `src/frontend/` is a legacy frontend and is not used by the current Astro build.
 
 ### Build & Development
 - `npm run build` runs `astro build` and writes the static site to `dist/`.
-- `npm run dev` runs `wrangler dev` for local Worker development; Wrangler runs the configured Astro build.
+- `npm run dev` starts local Worker development and runs the configured Astro build. It currently uses Wrangler until the project is migrated with `cf migrate`; after migration, use `cf dev`.
 - `npm run dev:web` runs the Astro development server for frontend-only work.
-- `npm run deploy` builds the site and deploys the Worker with Wrangler.
+- `npm run deploy` builds the site and deploys the Worker. It currently uses Wrangler until the project is migrated with `cf migrate`; after migration, use `cf deploy`.
 - `npm run migrate` runs all local database migrations, and `npm run migrate:remote` runs them against the remote D1 database.
 
 ## Request & Authentication Flow
@@ -59,4 +59,4 @@ The Astro frontend is in `src/web/`:
 1. **Authentication**: A browser request is intercepted by Cloudflare Access before reaching the Worker. Access authenticates the owner through the configured identity provider and injects a signed `Cf-Access-Jwt-Assertion` header.
 2. **Authorization**: `accessMiddleware` validates the JWT signature, issuer, audience, and expiry, confirms the owner email, and attaches the fixed `OWNER_USER_ID` to the request context.
 3. **Data Ownership**: Route handlers scope all queries to that single owner `userId`. The `users` table contains exactly one row, enforced by a trigger in `006_single_user.sql`.
-4. **Local development**: `wrangler dev` does not have a Cloudflare Access layer in front of it. Developers supply a real Access JWT from `cloudflared access token -app=...` in the `Cf-Access-Jwt-Assertion` header.
+4. **Local development**: `cf dev` does not have a Cloudflare Access layer in front of it. Developers supply a real Access JWT from `cloudflared access token -app=...` in the `Cf-Access-Jwt-Assertion` header.

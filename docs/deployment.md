@@ -10,10 +10,12 @@ Grapevine is a single Cloudflare Worker with two supporting pieces configured in
 | :--- | :--- | :--- |
 | Worker `grapevine` | `name = "grapevine"`, `main = "src/worker.ts"` | Runs the Hono API, validates Cloudflare Access JWTs, and redirects `/` to `/login`. |
 | Static frontend | `[assets] directory = "./dist"` | Serves the static Astro build output from `dist/`. |
-| Frontend build | `[build] command = "npx astro build"` | Builds the Astro site before Wrangler runs or deploys the Worker. |
+| Frontend build | `[build] command = "npx astro build"` | Builds the Astro site before `cf` runs or deploys the Worker. |
 | D1 database | `[[d1_databases]] binding = "DB"`, `database_name = "grapevine-db"` | Stores the single owner, accounts, transactions, merchants, and the legacy sessions table. |
 
 The production database binding is exposed to the Worker as `env.DB`. The `database_id` in `wrangler.toml` must be replaced with the ID of the production D1 database before deploying.
+
+> **Cloudflare CLI (`cf`)**: The commands in this guide use `cf`, Cloudflare's default CLI. The repository still has a `wrangler.toml` configuration, so run `cf migrate --dry-run` and then `cf migrate` once to convert it to `cloudflare.config.ts` before using `cf dev`, `cf build`, or `cf deploy`. Resource commands such as `cf d1`, `cf workers secrets`, `cf workers deployments`, and `cf observability` work without migrating.
 
 ## Prerequisites
 
@@ -26,23 +28,31 @@ The production database binding is exposed to the Worker as `env.DB`. The `datab
   npm install
   ```
 
-- Wrangler 4 is installed as a project dev dependency (`wrangler` `^4.115.0`), so the commands below use `npx wrangler` and `npm` scripts.
+- [Cloudflare CLI](https://developers.cloudflare.com/cf/) (`cf`), installed globally:
 
-## 1. Authenticate Wrangler
+  ```bash
+  npm install --global cf@latest
+  ```
+
+  The package installs both `cf` and `cloudflare`; use `cloudflare` if another command named `cf` is on your `PATH`. The project also keeps Wrangler 4 as a dev dependency (`wrangler` `^4.115.0`) for its existing `wrangler.toml` configuration until `cf migrate` is run.
+
+## 1. Authenticate the Cloudflare CLI
 
 Log in to the Cloudflare account that will own the Worker and D1 database:
 
 ```bash
-npx wrangler login
+cf auth login
 ```
 
 Confirm the active account:
 
 ```bash
-npx wrangler whoami
+cf auth whoami
 ```
 
-For non-interactive environments such as CI, set a Cloudflare API token with Workers and D1 permissions instead of using `wrangler login`:
+`cf` keeps its own credentials and does not reuse a Wrangler login.
+
+For non-interactive environments such as CI, set a Cloudflare API token with Workers and D1 permissions instead of using `cf auth login`:
 
 ```bash
 export CLOUDFLARE_API_TOKEN="your-api-token"
@@ -54,13 +64,13 @@ export CLOUDFLARE_ACCOUNT_ID="your-account-id"
 Create the remote database:
 
 ```bash
-npx wrangler d1 create grapevine-db
+cf d1 create --name grapevine-db
 ```
 
-If the database already exists, list your databases to find its ID:
+`cf` resource commands identify a D1 database by its UUID rather than its name. If the database already exists, list your databases to find its ID:
 
 ```bash
-npx wrangler d1 list
+cf d1 list
 ```
 
 Update the `[[d1_databases]]` section of `wrangler.toml` with the returned `database_id`, replacing the placeholder:
@@ -76,7 +86,7 @@ The `binding` value (`DB`) must stay `DB` because the Worker reads `env.DB`.
 
 ## 3. Apply Remote Migrations
 
-The schema migrations in `src/db/migrations/` must be applied to the **remote** D1 database. Without `--remote`, Wrangler writes to the local development database instead.
+The schema migrations in `src/db/migrations/` must be applied to the **remote** D1 database. Without `--remote`, the migration script writes to the local development database instead.
 
 Run all migration files in order with the remote migration script:
 
@@ -84,18 +94,18 @@ Run all migration files in order with the remote migration script:
 npm run migrate:remote
 ```
 
-`npm run migrate:remote` runs `node scripts/migrate.mjs --remote`, which executes each `src/db/migrations/*.sql` file through `npx wrangler d1 execute grapevine-db --file=... --remote` in filename order and stops at the first failure. To run the script directly, use `node scripts/migrate.mjs --remote` (or `npm run migrate -- --remote`). Without `--remote`, the script applies migrations to the local development database.
+`npm run migrate:remote` runs `node scripts/migrate.mjs --remote`, which executes each `src/db/migrations/*.sql` file through the project's existing Wrangler dependency (`wrangler d1 execute grapevine-db --file=... --remote`) in filename order and stops at the first failure. To run the script directly, use `node scripts/migrate.mjs --remote` (or `npm run migrate -- --remote`). Without `--remote`, the script applies migrations to the local development database.
 
 `006_single_user.sql` seeds the single owner row (`id = 11111111-1111-1111-1111-111111111111`, `username = owner`, password disabled) and creates the `users_single_row` trigger that prevents a second user from being inserted. If an owner row already exists, the insert is skipped; use that row's `id` as `OWNER_USER_ID`.
 
-Verify the tables exist and inspect the owner without selecting the password column:
+Verify the tables exist and inspect the owner without selecting the password column (replace `<DATABASE_ID>` with the ID from `cf d1 list`):
 
 ```bash
-npx wrangler d1 execute grapevine-db --remote \
-  --command="SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name;"
+cf d1 query <DATABASE_ID> \
+  --sql "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name;"
 
-npx wrangler d1 execute grapevine-db --remote \
-  --command="SELECT id, username, created_at FROM users;"
+cf d1 query <DATABASE_ID> \
+  --sql "SELECT id, username, created_at FROM users;"
 ```
 
 You should see `accounts`, `merchants`, `sessions`, `transactions`, and `users`. See [database.md](database.md) for the full schema and relationships.
@@ -122,7 +132,7 @@ If both a custom domain and the `workers.dev` hostname are enabled, protect the 
 
 ### 4.2 Configure Worker values
 
-Set these values in `wrangler.toml` under `[vars]`, or as Worker secrets with `wrangler secret put`:
+Set these values in `wrangler.toml` under `[vars]`, or as Worker secrets with `cf workers secrets update <SECRET_NAME> --worker grapevine`:
 
 | Variable | Example | Purpose |
 | :--- | :--- | :--- |
@@ -134,10 +144,16 @@ Set these values in `wrangler.toml` under `[vars]`, or as Worker secrets with `w
 For example, if stored as secrets:
 
 ```bash
-npx wrangler secret put ACCESS_TEAM_DOMAIN
-npx wrangler secret put ACCESS_AUD
-npx wrangler secret put OWNER_EMAIL
-npx wrangler secret put OWNER_USER_ID
+cf workers secrets update ACCESS_TEAM_DOMAIN --worker grapevine
+cf workers secrets update ACCESS_AUD --worker grapevine
+cf workers secrets update OWNER_EMAIL --worker grapevine
+cf workers secrets update OWNER_USER_ID --worker grapevine
+```
+
+In a terminal, `cf` prompts for the secret type and value. In CI or a script, pass `--type secret_text` and pipe the value through standard input:
+
+```bash
+echo "$ACCESS_TEAM_DOMAIN" | cf workers secrets update ACCESS_TEAM_DOMAIN --worker grapevine --type secret_text
 ```
 
 Local development uses the same values from `.dev.vars` (copied from `.dev.vars.example`). Local `.dev.vars` values are not uploaded to Cloudflare. See [environment_variables.md](environment_variables.md) for details.
@@ -149,26 +165,30 @@ Local development uses the same values from `.dev.vars` (copied from `.dev.vars.
 Build the Astro frontend and deploy the Worker:
 
 ```bash
-npm run deploy
+cf deploy
 ```
 
-`npm run deploy` runs `astro build && wrangler deploy`. Astro writes the static frontend to `dist/` (configured in `astro.config.mjs`), and Wrangler uploads the Worker bundle together with the contents of `./dist` through the assets binding.
+`cf deploy` builds the project and uploads the Worker bundle together with the contents of `./dist` through the assets binding. Astro writes the static frontend to `dist/` (configured in `astro.config.mjs`).
 
-To deploy without the extra explicit build step, `npx wrangler deploy` also runs the configured `[build]` command (`npx astro build`).
+To build without deploying, run `cf build`. It writes Build Output to `.cloudflare/output/v1/`, which can be deployed later with `cf deploy --prebuilt`.
+
+> The existing `npm run deploy` script still uses the Wrangler CLI until you migrate the project with `cf migrate` and update the script to use `cf`.
 
 ## 6. Verify the Deployment
 
 List recent deployments:
 
 ```bash
-npx wrangler deployments list
+cf workers deployments list --worker grapevine
 ```
 
 Stream live Worker logs while testing:
 
 ```bash
-npx wrangler tail
+cf observability tail --worker grapevine
 ```
+
+`cf observability tail` streams from Workers Logs, so enable Workers Logs for the Worker first.
 
 By default the Worker is available at:
 
@@ -178,7 +198,7 @@ https://grapevine.<your-subdomain>.workers.dev
 
 ### Local development with a real Access JWT (Option B)
 
-`wrangler dev` runs locally without Cloudflare Access in front of it, so local API requests must include a real Access JWT:
+`cf dev` runs locally without Cloudflare Access in front of it, so local API requests must include a real Access JWT:
 
 ```bash
 # 1. Copy local configuration
@@ -186,7 +206,7 @@ cp .dev.vars.example .dev.vars
 # Fill in ACCESS_TEAM_DOMAIN, ACCESS_AUD, OWNER_EMAIL, OWNER_USER_ID
 
 # 2. Start the local Worker
-npx wrangler dev
+cf dev
 
 # 3. Obtain a real Access token for the deployed Access application
 TOKEN=$(cloudflared access token -app=https://grapevine.example.com)
@@ -208,7 +228,7 @@ curl -H "Cf-Access-Jwt-Assertion: $TOKEN" \
   https://grapevine.example.com/api/auth/me
 ```
 
-In production the Access policy runs before the Worker, so an unauthenticated request to `/api/accounts` is redirected to the Access login page instead of reaching the Worker's `401` response. To verify the Worker's own rejection behavior, test against local `wrangler dev` without the header:
+In production the Access policy runs before the Worker, so an unauthenticated request to `/api/accounts` is redirected to the Access login page instead of reaching the Worker's `401` response. To verify the Worker's own rejection behavior, test against local `cf dev` without the header:
 
 ```bash
 curl -i http://localhost:8787/api/accounts
@@ -237,33 +257,34 @@ If you switch domains, update or create the Cloudflare Access application for th
 
 ## Updating an Existing Deployment
 
-- **Frontend or Worker code changes:** run `npm run deploy` again.
+- **Frontend or Worker code changes:** run `cf deploy` again (or `npm run deploy` until the project is migrated to `cf`).
 - **Database schema changes:** add a new numbered SQL file to `src/db/migrations/`, apply all migrations to the remote database with `npm run migrate:remote` (the script runs each file in filename order and is safe to re-run because earlier migrations use `IF NOT EXISTS` and guard the owner seed), then deploy any code that depends on it.
-- **Access configuration changes:** update the Access application in Zero Trust and, if the AUD tag or team domain changes, update `ACCESS_AUD` / `ACCESS_TEAM_DOMAIN` in `wrangler.toml` or with `npx wrangler secret put` and redeploy.
+- **Access configuration changes:** update the Access application in Zero Trust and, if the AUD tag or team domain changes, update `ACCESS_AUD` / `ACCESS_TEAM_DOMAIN` in `wrangler.toml` or with `cf workers secrets update <SECRET_NAME> --worker grapevine` and redeploy.
 
 ## Local vs. Remote Reference
 
-| Setting | Local development (`npx wrangler dev`) | Production |
+| Setting | Local development (`cf dev`) | Production |
 | :--- | :--- | :--- |
-| D1 target | Local Wrangler state in `.wrangler/state` | Remote D1 bound via `database_id` in `wrangler.toml` |
+| D1 target | Local development state in `.wrangler/state` | Remote D1 bound via `database_id` in `wrangler.toml` |
 | Migrations | `npm run migrate` (`node scripts/migrate.mjs`, local) | `npm run migrate:remote` (`node scripts/migrate.mjs --remote`) |
 | Authentication | Real Access JWT from `cloudflared access token` sent as `Cf-Access-Jwt-Assertion` | Cloudflare Access in front of the hostname, with JWT validation in the Worker |
-| Configuration | `.dev.vars` copied from `.dev.vars.example` | `[vars]` in `wrangler.toml` or `npx wrangler secret put` |
-| Frontend assets | `dist/` served by Wrangler dev server | `dist/` uploaded to the Workers assets binding |
+| Configuration | `.dev.vars` copied from `.dev.vars.example` | `[vars]` in `wrangler.toml` or `cf workers secrets update <SECRET_NAME> --worker grapevine` |
+| Frontend assets | `dist/` served by the local dev server | `dist/` uploaded to the Workers assets binding |
 | URL | `http://localhost:8787` | `https://grapevine.<your-subdomain>.workers.dev` or custom domain |
 
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |
 | :--- | :--- | :--- |
-| `Authentication error` / error code `10000` | Wrangler is not logged in or the API token is invalid. | Run `npx wrangler login` or set a valid `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. |
-| `Couldn't find a D1 DB with the name or binding 'DB'` or an invalid database error | `database_id` in `wrangler.toml` is still the placeholder or belongs to another account. | Copy the ID from `npx wrangler d1 list` into `wrangler.toml` and redeploy. |
+| `Authentication error` / error code `10000` | `cf` is not logged in or the API token is invalid. | Run `cf auth login` or set a valid `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. |
+| `Couldn't find a D1 DB with the name or binding 'DB'` or an invalid database error | `database_id` in `wrangler.toml` is still the placeholder or belongs to another account. | Copy the ID from `cf d1 list` into `wrangler.toml` and redeploy. |
+| `cf dev` or `cf deploy` stops and asks to run `cf migrate` | The project still has `wrangler.toml` and no `cloudflare.config.ts`. | Run `cf migrate --dry-run`, then `cf migrate`, or keep using the existing Wrangler scripts until migrated. |
 | `D1_ERROR: no such table: users` (or another table) | Migrations were applied only to the local database, or were not run. | Run `npm run migrate:remote` as shown in step 3. |
 | `sh: astro: command not found` or missing module errors | Dependencies are not installed, or Node.js is too old. | Use Node.js 18+ and run `npm install`. |
 | Frontend returns 404 | `dist/` was not built or the assets directory does not match. | Run `npm run build` and confirm `[assets] directory = "./dist"` in `wrangler.toml`. |
 | API returns `500 Server configuration error` | One of `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `OWNER_EMAIL`, or `OWNER_USER_ID` is missing. | Set all four in `.dev.vars` locally or in `wrangler.toml` / Worker secrets in production. |
 | API returns `500 Server not initialized` | `OWNER_USER_ID` does not match a row in `users`. | Run `006_single_user.sql` or set `OWNER_USER_ID` to the existing owner row's `id`. |
-| API returns `401 Unauthorized` | Missing or invalid `Cf-Access-Jwt-Assertion`; token expired; issuer/audience mismatch; or local request sent without a header. | Obtain a fresh token with `cloudflared access token -app=...` and verify `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`. Check `npx wrangler tail`. |
+| API returns `401 Unauthorized` | Missing or invalid `Cf-Access-Jwt-Assertion`; token expired; issuer/audience mismatch; or local request sent without a header. | Obtain a fresh token with `cloudflared access token -app=...` and verify `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`. Check `cf observability tail --worker grapevine`. |
 | API returns `403 Forbidden` | JWT email does not match `OWNER_EMAIL`. | Update `OWNER_EMAIL` or the Access policy so both refer to your email. |
 | Browser repeatedly redirects to Access login | The Access policy does not allow the signed-in identity, or the Access application is configured for a different hostname. | Update the Access application domain and Allow policy. |
 | Registration or login forms are missing | Expected: in-app login and registration were removed in favor of Cloudflare Access. | Sign in through Cloudflare Access instead. |

@@ -82,7 +82,7 @@ Legacy table from the previous cookie-session authentication implementation. It 
 
 ## Migrations
 
-Schema migrations are located in `src/db/migrations/`. Run all migrations in filename order with the migration script (`scripts/migrate.mjs`), which executes each SQL file through `wrangler d1 execute` and stops at the first failure:
+Schema migrations are located in `src/db/migrations/`. Run all migrations in filename order with the migration script (`scripts/migrate.mjs`), which executes each SQL file through the project's existing Wrangler `d1 execute` command and stops at the first failure:
 
 ```bash
 # Local development migrations (default)
@@ -101,6 +101,12 @@ node scripts/migrate.mjs --help   # usage
 ```
 
 The script targets the `grapevine-db` D1 database, sorts `src/db/migrations/*.sql` lexicographically, and passes `--remote` to Wrangler only when requested. New migration files are therefore picked up automatically when added to `src/db/migrations/`.
+
+To run ad-hoc SQL with the Cloudflare CLI, pass the database UUID rather than its name:
+
+```bash
+cf d1 query <DATABASE_ID> --sql "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name;"
+```
 
 If an owner row already exists, `006_single_user.sql` leaves it unchanged; set `OWNER_USER_ID` to that row's `id`.
 

@@ -15,15 +15,17 @@ The web app runs on [Cloudflare Workers](https://workers.cloudflare.com/) with [
 # Install dependencies
 npm install
 
-# Create a local D1 database
-npx wrangler d1 create grapevine-db
+# Create the D1 database
+cf d1 create --name grapevine-db
 
 # Run all local migrations
 npm run migrate
 
 # Start local dev server
-npx wrangler dev
+cf dev
 ```
+
+> If this repository still has a `wrangler.toml` configuration, run `cf migrate` once (preview with `cf migrate --dry-run`) to convert it to `cloudflare.config.ts` before using `cf dev`, `cf build`, or `cf deploy`.
 
 Then open `http://localhost:8787` in your browser. Local API requests require a Cloudflare Access JWT in the `Cf-Access-Jwt-Assertion` header; see [docs/deployment.md](docs/deployment.md) for local development with `cloudflared access token`.
 
@@ -48,13 +50,13 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 
 **Dependencies:**
 - **[Node.js](https://nodejs.org/)**: version 18+
-- **[Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/)**: `npm install -g wrangler`
+- **[Cloudflare CLI (`cf`)](https://developers.cloudflare.com/cf/)**: `npm install --global cf@latest`
 
 ```bash
 git clone https://github.com/Nightails/Grapevine.git
 cd Grapevine
 npm install
-npx wrangler dev
+cf dev
 ```
 
 #### ✅ Type Checking
