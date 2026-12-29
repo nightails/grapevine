@@ -46,6 +46,8 @@ See [docs/api.md](docs/api.md) for the full API documentation.
 
 Contributions are welcome! Please feel free to submit a Pull Request.
 
+By submitting a contribution, you agree that it will be licensed under the MIT License.
+
 ### 🛠️ Development
 
 **Dependencies:**
