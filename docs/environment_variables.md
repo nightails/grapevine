@@ -2,7 +2,7 @@
 
 Grapevine is configured using Cloudflare Workers bindings and environment variables. Authentication is handled by Cloudflare Access, so the Worker needs the Access team domain, application audience, and owner identity.
 
-> **Note:** The repository currently uses `wrangler.toml`. Run `cf migrate` once (preview with `cf migrate --dry-run`) to convert it to `cloudflare.config.ts` before using `cf dev`, `cf build`, or `cf deploy`.
+> **Note:** The repository has both `wrangler.toml` and `cloudflare.config.ts`. Deploys currently use Wrangler, which reads `wrangler.toml`. `cf build` and `cf deploy` don't build this project yet, and they read `cloudflare.config.ts`, so changes to `wrangler.toml` don't affect them. See the note in [deployment.md](deployment.md#5-build-and-deploy).
 
 ## Local Development Configuration
 
@@ -52,6 +52,10 @@ The `wrangler.toml` configuration builds the Astro site and serves its generated
 name = "grapevine"
 main = "src/worker.ts"
 compatibility_date = "2024-11-16"
+workers_dev = false
+routes = [
+  { pattern = "grapevine.nightails.dev", custom_domain = true }
+]
 
 [build]
 command = "npx astro build"
@@ -72,10 +76,13 @@ database_name = "grapevine-db"
 database_id = "your-database-id-here"
 ```
 
+- **`workers_dev`**: Set to `false` so the Worker is reachable only through its custom domain.
+- **`routes`**: Attaches the Worker to a custom domain. This must be a top-level key, placed before any `[table]` header.
 - **`[build].command`**: Builds the Astro frontend before the Worker runs or deploys.
 - **`[build].watch_dir`**: Watches the frontend source and public files for changes during local development.
-- **`[vars]`**: Cloudflare Access validation settings and the single owner identity. These are not credentials; they can also be stored with `cf workers secrets update <SECRET_NAME> --worker grapevine` if you prefer not to keep them in `wrangler.toml`.
+- **`[vars]`**: Cloudflare Access validation settings and the single owner identity. These are not credentials, but the committed file keeps placeholder values. Deploys inject the real values from environment variables with `scripts/with-worker-vars.mjs` (see [Production Configuration](#production-configuration)).
 - **`[assets].directory`**: Serves the built static files from `dist/` through the Workers assets binding.
+- **`database_id`**: The committed value is a placeholder. `scripts/with-d1-database-id.mjs` injects the real ID from `CLOUDFLARE_D1_DATABASE_ID` while a command runs.
 
 ## Astro Configuration (`astro.config.mjs`)
 
@@ -91,7 +98,19 @@ The application binds to Cloudflare D1 via the `wrangler.toml` file:
 
 ## Production Configuration
 
-The production values can be set in `wrangler.toml` under `[vars]`, or as Worker secrets with the Cloudflare CLI (`cf`):
+Production deploys read these values from environment variables in your shell. The `scripts/with-worker-vars.mjs` script writes them into `[vars]` in `wrangler.toml` only while the deploy command runs, then restores the placeholders:
+
+```bash
+export ACCESS_TEAM_DOMAIN="https://team-name.cloudflareaccess.com"
+export ACCESS_AUD="<aud-tag>"
+export OWNER_EMAIL="you@example.com"
+export OWNER_USER_ID="11111111-1111-1111-1111-111111111111"
+export CLOUDFLARE_D1_DATABASE_ID="<database-id>"
+
+node scripts/with-d1-database-id.mjs node scripts/with-worker-vars.mjs npm run deploy
+```
+
+The Access values can instead be stored as Worker secrets with the Cloudflare CLI (`cf`). Secrets are kept outside the repository and don't need the variable script:
 
 ```bash
 cf workers secrets update ACCESS_TEAM_DOMAIN --worker grapevine
@@ -106,6 +125,6 @@ In a terminal, `cf workers secrets update` prompts for the secret type and value
 echo "$ACCESS_TEAM_DOMAIN" | cf workers secrets update ACCESS_TEAM_DOMAIN --worker grapevine --type secret_text
 ```
 
-If a value exists in both `wrangler.toml` and as a Worker secret, the secret takes precedence. Local `.dev.vars` values are not uploaded; production values must be set separately.
+Local `.dev.vars` values are not uploaded. Production values must be set separately, either through the environment variables above or as Worker secrets. Don't put real values in the committed `[vars]` block.
 
 `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` must match the Cloudflare Access application protecting the deployed hostname. `OWNER_USER_ID` must match the seeded row created by `src/db/migrations/006_single_user.sql`.

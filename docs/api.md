@@ -187,5 +187,4 @@ Common status codes:
 - `403` - Forbidden (JWT email does not match the owner)
 - `403` - Forbidden (not owned by user)
 - `404` - Not Found
-- `409` - Conflict (e.g., duplicate username)
-- `500` - Internal Server Error
+- `500` - Internal Server Error (including missing Access configuration, or an owner row that is not in `users`)

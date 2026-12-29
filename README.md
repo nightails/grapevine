@@ -25,13 +25,13 @@ npm run migrate
 cf dev
 ```
 
-> If this repository still has a `wrangler.toml` configuration, run `cf migrate` once (preview with `cf migrate --dry-run`) to convert it to `cloudflare.config.ts` before using `cf dev`, `cf build`, or `cf deploy`.
+> This repository has both `wrangler.toml` and `cloudflare.config.ts`. Production deploys currently use Wrangler (`npm run deploy`) because `cf build` and `cf deploy` can't build this Astro project yet. See [docs/deployment.md](docs/deployment.md) for details.
 
 Then open `http://localhost:8787` in your browser. Local API requests require a Cloudflare Access JWT in the `Cf-Access-Jwt-Assertion` header; see [docs/deployment.md](docs/deployment.md) for local development with `cloudflared access token`.
 
 ### Deploy to Production
 
-Production deployment requires a Cloudflare D1 database, remote migrations, a Cloudflare Access application, and Worker configuration before deploying the Worker. Follow the complete step-by-step guide in [docs/deployment.md](docs/deployment.md).
+Production deployment requires a Cloudflare D1 database, remote migrations, a Cloudflare Access application, and Worker configuration before deploying the Worker. Follow the complete step-by-step guide in [docs/deployment.md](docs/deployment.md). Deploys run `npm run deploy` through the scripts in `scripts/` so the real database ID and Access values are injected only while the command runs.
 
 See [docs/api.md](docs/api.md) for the full API documentation.
 

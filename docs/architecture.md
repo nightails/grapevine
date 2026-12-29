@@ -12,7 +12,7 @@ Grapevine is a personal finance web application built on the [Cloudflare Workers
 - **Database**: Cloudflare D1 (Edge SQLite)
 - **Authentication**: Cloudflare Access JWT validation with `jose`
 - **Frontend**: [Astro 6](https://astro.build/) static site with [Tailwind CSS 4](https://tailwindcss.com/) via `@tailwindcss/vite`
-- **Build & Deployment**: Cloudflare CLI (`cf`) builds, serves, and deploys the Worker and static assets (the repository still uses a `wrangler.toml` configuration until it is migrated with `cf migrate`)
+- **Build & Deployment**: Wrangler builds and deploys the Worker and static assets through `npm run deploy`. The Cloudflare CLI (`cf`) is the intended tool, but it can't build this Astro project yet; see [deployment.md](deployment.md#5-build-and-deploy)
 
 ## Components
 
@@ -39,6 +39,8 @@ Grapevine is a personal finance web application built on the [Cloudflare Workers
   - `models.ts`: TypeScript interface definitions for all database entities.
 - `src/db/migrations/`: SQL migration files defining schema creation, table constraints, and the single-owner user seed.
 - `scripts/migrate.mjs`: Runs every SQL file in `src/db/migrations/` in filename order through the project's Wrangler `d1 execute` command; supports local (default) and `--remote` targets.
+- `scripts/with-d1-database-id.mjs`: Writes `CLOUDFLARE_D1_DATABASE_ID` into `database_id` in `wrangler.toml` while a command runs, then restores the committed placeholder.
+- `scripts/with-worker-vars.mjs`: Writes the Access values and owner identity from environment variables into `[vars]` in `wrangler.toml` while a command runs, then restores the placeholders.
 
 ### Frontend
 The Astro frontend is in `src/web/`:
@@ -51,7 +53,7 @@ The Astro frontend is in `src/web/`:
 - `npm run build` runs `astro build` and writes the static site to `dist/`.
 - `npm run dev` starts local Worker development and runs the configured Astro build. It currently uses Wrangler until the project is migrated with `cf migrate`; after migration, use `cf dev`.
 - `npm run dev:web` runs the Astro development server for frontend-only work.
-- `npm run deploy` builds the site and deploys the Worker. It currently uses Wrangler until the project is migrated with `cf migrate`; after migration, use `cf deploy`.
+- `npm run deploy` builds the site and deploys the Worker with Wrangler. Run it through both injection scripts so the real database ID and Access values are used (see [deployment.md](deployment.md#5-build-and-deploy)). Switch to `cf deploy` once `cf` can build this project.
 - `npm run migrate` runs all local database migrations, and `npm run migrate:remote` runs them against the remote D1 database.
 
 ## Request & Authentication Flow

@@ -10,12 +10,12 @@ Grapevine is a single Cloudflare Worker with two supporting pieces configured in
 | :--- | :--- | :--- |
 | Worker `grapevine` | `name = "grapevine"`, `main = "src/worker.ts"` | Runs the Hono API, validates Cloudflare Access JWTs, and redirects `/` to `/login`. |
 | Static frontend | `[assets] directory = "./dist"` | Serves the static Astro build output from `dist/`. |
-| Frontend build | `[build] command = "npx astro build"` | Builds the Astro site before `cf` runs or deploys the Worker. |
+| Frontend build | `[build] command = "npx astro build"` | Builds the Astro site before Wrangler deploys the Worker (`npm run deploy`). |
 | D1 database | `[[d1_databases]] binding = "DB"`, `database_name = "grapevine-db"` | Stores the single owner, accounts, transactions, merchants, and the legacy sessions table. |
 
 The production database binding is exposed to the Worker as `env.DB`. Do **not** hardcode the production `database_id` in `wrangler.toml`; keep the placeholder committed and provide the real ID at deploy time through the `CLOUDFLARE_D1_DATABASE_ID` environment variable (see [2. Create the Production D1 Database](#2-create-the-production-d1-database)).
 
-> **Cloudflare CLI (`cf`)**: The commands in this guide use `cf`, Cloudflare's default CLI. The repository still has a `wrangler.toml` configuration, so run `cf migrate --dry-run` and then `cf migrate` once to convert it to `cloudflare.config.ts` before using `cf dev`, `cf build`, or `cf deploy`. Resource commands such as `cf d1`, `cf workers secrets`, `cf workers deployments`, and `cf observability` work without migrating.
+> **Cloudflare CLI (`cf`) and Wrangler**: Most commands in this guide use `cf`, Cloudflare's default CLI. The repository has both `wrangler.toml` and `cloudflare.config.ts`. Deploys currently use Wrangler (`npm run deploy`), because `cf build` and `cf deploy` can't build this Astro project yet. See [5. Build and Deploy](#5-build-and-deploy). Resource commands such as `cf d1`, `cf workers secrets`, `cf workers deployments`, and `cf observability` work regardless.
 
 ## Prerequisites
 
@@ -34,7 +34,7 @@ The production database binding is exposed to the Worker as `env.DB`. Do **not**
   npm install --global cf@latest
   ```
 
-  The package installs both `cf` and `cloudflare`; use `cloudflare` if another command named `cf` is on your `PATH`. The project also keeps Wrangler 4 as a dev dependency (`wrangler` `^4.115.0`) for its existing `wrangler.toml` configuration until `cf migrate` is run.
+  The package installs both `cf` and `cloudflare`; use `cloudflare` if another command named `cf` is on your `PATH`. The project also keeps Wrangler 4 as a dev dependency (`wrangler` `^4.177.0`), which deploys use for now.
 
 ## 1. Authenticate the Cloudflare CLI
 
@@ -145,7 +145,7 @@ Create a self-hosted Access application for the hostname that serves the Worker.
 7. Under **Session Duration**, choose how long a session lasts.
 8. Select **Create**.
 
-If you use a custom domain, Access must protect that hostname. If you also keep `workers.dev` enabled, either protect that hostname as well or set `workers_dev = false` in `wrangler.toml` so the Worker has only one public entry point. The Worker rejects requests without a valid Access JWT, but unprotected hostnames still add unnecessary exposure.
+Access must protect every hostname that reaches the Worker. Grapevine is currently served only from its custom domain, with `workers_dev = false` in `wrangler.toml`, so only that hostname needs an Access application. The Worker rejects requests without a valid Access JWT, but unprotected hostnames still add unnecessary exposure.
 
 > **Alternative:** To protect every hostname for one Worker (`workers.dev`, custom domains, and previews) without creating a hostname application, open **Workers & Pages** > **grapevine** > **Access** and select **Protect this Worker behind Access**. Access then creates the application for you. Use that application's AUD tag in step 4.2.
 
@@ -246,11 +246,13 @@ cf observability tail --worker grapevine
 
 `cf observability tail` streams from Workers Logs, so enable Workers Logs for the Worker first.
 
-By default the Worker is available at:
+The Worker is available at its custom domain, which is set in `wrangler.toml`:
 
 ```text
-https://grapevine.<your-subdomain>.workers.dev
+https://grapevine.nightails.dev
 ```
+
+`workers.dev` is disabled with `workers_dev = false`, so `https://grapevine.<your-subdomain>.workers.dev` does not respond.
 
 ### Local development with a real Access JWT (Option B)
 
@@ -295,7 +297,7 @@ Then open the site in a browser and smoke-test the full flow: sign in through Cl
 
 ## Optional: Custom Domain
 
-To serve the Worker from your own domain, add a custom domain in the Cloudflare dashboard under **Workers & Pages → grapevine → Settings → Domains & Routes**, or add a route to `wrangler.toml`:
+The repository is already configured for `grapevine.nightails.dev`. To serve the Worker from a different domain, first create a self-hosted Access application for the new hostname (Section 4.1) and copy its AUD tag (Section 4.2). Then add the route to `wrangler.toml` as a top-level key, before any `[table]` header:
 
 ```toml
 routes = [
@@ -303,13 +305,18 @@ routes = [
 ]
 ```
 
-The domain must be on the same Cloudflare account, and a DNS record is created automatically for a custom domain. Redeploy after changing `wrangler.toml`:
+The domain must be on the same Cloudflare account, and a DNS record is created automatically for a custom domain. You can also add the domain in the dashboard under **Workers & Pages → grapevine → Settings → Domains & Routes** instead, which keeps it out of the repository.
+
+Export the new AUD tag as `ACCESS_AUD`, then redeploy with both injection scripts:
 
 ```bash
-npm run deploy
+export ACCESS_AUD="<new-aud-tag>"
+node scripts/with-d1-database-id.mjs node scripts/with-worker-vars.mjs npm run deploy
 ```
 
-If you switch domains, update or create the Cloudflare Access application for the new hostname and update `ACCESS_AUD` if the Access application changes.
+Don't run `npm run deploy` on its own. It deploys the placeholder values.
+
+If you stop using a domain, remove its route from `wrangler.toml` (or in the dashboard) and delete its Access application.
 
 ## Updating an Existing Deployment
 
@@ -327,7 +334,7 @@ If you switch domains, update or create the Cloudflare Access application for th
 | Authentication | Real Access JWT from `cloudflared access token` sent as `Cf-Access-Jwt-Assertion` | Cloudflare Access in front of the hostname, with JWT validation in the Worker |
 | Configuration | `.dev.vars` copied from `.dev.vars.example` | Environment variables exported in your shell (`CLOUDFLARE_D1_DATABASE_ID` and the Access values), `cf auth login` credentials, and optional `cf workers secrets update <SECRET_NAME> --worker grapevine` |
 | Frontend assets | `dist/` served by the local dev server | `dist/` uploaded to the Workers assets binding |
-| URL | `http://localhost:8787` | `https://grapevine.<your-subdomain>.workers.dev` or custom domain |
+| URL | `http://localhost:8787` | Custom domain (`https://grapevine.nightails.dev`). `workers.dev` is disabled. |
 
 ## Troubleshooting
 
@@ -335,7 +342,8 @@ If you switch domains, update or create the Cloudflare Access application for th
 | :--- | :--- | :--- |
 | `Authentication error` / error code `10000` | `cf` is not logged in or the API token is invalid. | Run `cf auth login` or set a valid `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. |
 | `Couldn't find a D1 DB with the name or binding 'DB'` or an invalid database error | The `CLOUDFLARE_D1_DATABASE_ID` environment variable is not set, is wrong, or belongs to another account. | Export `CLOUDFLARE_D1_DATABASE_ID` from `cf d1 list`, run the command through `scripts/with-d1-database-id.mjs`, and redeploy. |
-| `cf dev` or `cf deploy` stops and asks to run `cf migrate` | The project still has `wrangler.toml` and no `cloudflare.config.ts`. | Run `cf migrate --dry-run`, then `cf migrate`, or keep using the existing Wrangler scripts until migrated. |
+| `cf build` or `cf deploy` fails with `No Build Output found` | `cf` delegates to `astro build`, which doesn't produce Worker output for this project. | Deploy with `npm run deploy` through the injection scripts, as described in Section 5. |
+| Deploy succeeds but the site shows placeholder values, or `workers.dev` responds | The deploy ran without the injection scripts, or `wrangler.toml` lacks `workers_dev = false`. | Run `npm run deploy` only through `scripts/with-d1-database-id.mjs` and `scripts/with-worker-vars.mjs`, and check that `workers_dev = false` is set. |
 | `D1_ERROR: no such table: users` (or another table) | Migrations were applied only to the local database, or were not run. | Run `npm run migrate:remote` as shown in step 3. |
 | `sh: astro: command not found` or missing module errors | Dependencies are not installed, or Node.js is too old. | Use Node.js 18+ and run `npm install`. |
 | Frontend returns 404 | `dist/` was not built or the assets directory does not match. | Run `npm run build` and confirm `[assets] directory = "./dist"` in `wrangler.toml`. |
