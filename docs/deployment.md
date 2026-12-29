@@ -145,19 +145,30 @@ Grapevine uses Cloudflare Access as its only authentication mechanism. The Worke
 
 ### 4.1 Create the Access application
 
-In the Cloudflare Zero Trust dashboard:
+Create a self-hosted Access application for the hostname that serves the Worker. In the Cloudflare dashboard:
 
-1. Open **Access → Applications** and create a **Self-hosted** application.
-2. Set the application domain to the hostname that serves the Worker, for example `grapevine.example.com` or `grapevine.<your-subdomain>.workers.dev`.
-3. Add an **Allow** policy that includes your email address (for example **Include → Emails → you@example.com**). Do not add a bypass policy.
-4. Choose an identity provider. One-time PIN (email code), Google, or GitHub are all suitable.
-5. Set the session duration to your preference.
-6. Copy the application's **Application Audience (AUD) tag**.
-7. Note your Zero Trust **team domain**, for example `https://your-team.cloudflareaccess.com`.
+1. Go to **Zero Trust** > **Access controls** > **Applications**.
+2. Select **Create new application**, then select **Self-hosted and private**.
+3. Select **Add public hostname**. In the **Domain** dropdown, select the zone and enter the hostname that serves the Worker, for example `grapevine.example.com` or `grapevine.<your-subdomain>.workers.dev`.
+4. Under **Access policies**, create or select an **Allow** policy with **Include** > **Emails** > `you@example.com`. Access applications deny all requests by default, so without an Allow policy nobody can sign in. Do not add a Bypass policy.
+5. Under identity providers, select the login methods to allow. **One-time PIN** (email code) is available without extra setup. To use Google or GitHub, add the provider first under **Integrations** > **Identity providers**.
+6. (Optional) Turn on **Apply instant authentication** if you allow only one identity provider. Users are then sent straight to that provider's login.
+7. Under **Session Duration**, choose how long a session lasts.
+8. Select **Create**.
 
-If both a custom domain and the `workers.dev` hostname are enabled, protect the hostname you use and disable `workers_dev` in `wrangler.toml` if you do not want a second public entry point. The Worker rejects requests without a valid Access JWT, but unproxied hostnames still add an unnecessary surface.
+If you use a custom domain, Access must protect that hostname. If you also keep `workers.dev` enabled, either protect that hostname as well or set `workers_dev = false` in `wrangler.toml` so the Worker has only one public entry point. The Worker rejects requests without a valid Access JWT, but unprotected hostnames still add unnecessary exposure.
 
-### 4.2 Configure Worker values
+> **Alternative:** To protect every hostname for one Worker (`workers.dev`, custom domains, and previews) without creating a hostname application, open **Workers & Pages** > **grapevine** > **Access** and select **Protect this Worker behind Access**. Access then creates the application for you. Use that application's AUD tag in step 4.2.
+
+### 4.2 Get the AUD tag and team domain
+
+1. In **Zero Trust** > **Access controls** > **Applications**, select **Edit** for the Grapevine application.
+2. Open **Additional settings** and copy the **Application Audience (AUD) Tag**.
+3. Note your **team domain**. In the Zero Trust dashboard, go to **Settings** to find it. It has the form `<team-name>.cloudflareaccess.com`. Use it in `ACCESS_TEAM_DOMAIN` with the `https://` prefix, for example `https://team-name.cloudflareaccess.com`.
+
+Keep these values for the next step. The AUD tag stays the same unless you delete and recreate the Access application.
+
+### 4.3 Configure Worker values
 
 Set these values in `wrangler.toml` under `[vars]`, or as Worker secrets with `cf workers secrets update <SECRET_NAME> --worker grapevine`:
 
