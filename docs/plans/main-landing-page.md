@@ -191,20 +191,20 @@ The reverse conversion (`cents / 100`) applies when displaying values, as descri
 - [x] Add empty states for zero accounts and zero transactions.
 - [x] Omitted the "View all" affordance because no transactions route exists.
 
-### Phase 4: Styling and polish
+### Phase 4: Styling and polish (implemented)
 
-- [ ] Reuse the dark zinc palette and translucent card styling from the existing login page (`bg-zinc-900/50`, `border-zinc-800/50`, `backdrop-blur`, rounded corners).
-- [ ] Keep the `BaseLayout` animated background visible behind the dashboard; ensure cards remain readable with sufficient opacity.
-- [ ] Desktop-first spacing: sidebar width around `16rem`–`18rem`, content max-width around `1200px`–`1400px`, consistent card padding and gaps.
-- [ ] Define visual hierarchy: page heading, summary metrics, sections, and muted metadata.
-- [ ] Ensure color contrast for muted text, amounts, and status labels.
-- [ ] Verify keyboard focus states on all links and buttons.
-- [ ] Add partial responsiveness (grid collapses below `1024px`). Prepare the navigation for the future mobile bottom bar:
-  - Desktop (for example `lg:` and up): fixed left sidebar, hidden below the breakpoint.
-  - Mobile (below the breakpoint): fixed bottom bar with the same nav items, full width, safe-area padding, and a high z-index.
-  - Add bottom padding to the main content on mobile so the transaction list is not obscured by the bottom bar.
-  - Keep the top bar's owner/logout controls accessible on both layouts.
-  - Do not build the final mobile polish yet, but verify the nav item structure maps cleanly to a bottom bar.
+- [x] Reuse the dark zinc palette and translucent card styling from the existing login page (`bg-zinc-900/50`, `border-zinc-800/50`, `backdrop-blur`, rounded corners).
+- [x] Keep the `BaseLayout` animated background visible behind the dashboard; cards use sufficient opacity and `backdrop-blur` to remain readable.
+- [x] Desktop-first spacing: `lg:w-64` (16rem) sidebar, `max-w-[1400px]` content container, consistent `p-5` cards, `gap-4`/`gap-6`/`gap-8` spacing.
+- [x] Define visual hierarchy: page heading plus subtitle, uppercase summary labels with `text-3xl` values, section headings, muted metadata.
+- [x] Ensure color contrast for muted text (`text-zinc-400`), amounts, and status labels; status badges distinguish `pending`, `completed`, `cancelled`, and unknown.
+- [x] Verify keyboard focus states on all links and buttons (`:where(a, button, input, select, textarea):focus-visible` outline in `src/web/styles/global.css`).
+- [x] Add partial responsiveness (accounts grid is one column on mobile, two at `md`, three at `xl`). Prepare the navigation for the future mobile bottom bar:
+  - Desktop (`lg:` and up): sticky left sidebar with the shared nav items, hidden at lower breakpoints only by switching to the bottom bar layout.
+  - Mobile (below `lg`): fixed bottom bar with the same nav items, full width, safe-area bottom padding, high z-index (`z-30`), and translucent backdrop.
+  - Main container adds `pb-24` below `lg` so content is not obscured by the bottom bar.
+  - Top bar uses flex-wrap and keeps owner/Sign out controls accessible on both layouts.
+  - Final mobile visual polish remains deferred as planned.
 
 ### Phase 5: Verification and documentation
 

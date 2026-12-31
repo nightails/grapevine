@@ -196,6 +196,16 @@ Responsive behavior (desktop sidebar becomes mobile bottom navigation):
 - **`lg` and above (desktop):** sticky left sidebar (`lg:w-64`, `lg:h-[calc(100vh-4rem)]`, `lg:sticky lg:top-8`), vertical item stack, translucent zinc panel with border and rounded corners. The Grapevine wordmark and “Personal finance” subtitle are shown at the top of the sidebar.
 - The same `<a>` elements are used in both layouts; only layout classes change at the breakpoint.
 
+## Visual Design and Accessibility
+
+- **Palette:** dark zinc surfaces (`bg-zinc-900/50`, `border-zinc-800/50`, `bg-zinc-950`) over the animated gradient background, with `backdrop-blur` on cards and panels.
+- **Typography and hierarchy:** page heading with subtitle, uppercase `text-xs tracking-wider` summary labels with `text-3xl` values, `text-lg` section headings, `text-sm`/`text-xs` metadata.
+- **Spacing:** `max-w-[1400px]` dashboard container, `16rem` desktop sidebar, `p-5` summary/account cards, `p-4` transaction rows, `gap-4`/`gap-6`/`gap-8` spacing.
+- **Color semantics:** positive amounts use `text-emerald-400`, negative amounts use `text-rose-400`, zero/neutral values use `text-zinc-100`; status badges use amber for `pending`, emerald for `completed`, and zinc for `cancelled`/unknown.
+- **Focus states:** `src/web/styles/global.css` applies a `2px solid #7aa2f7` outline with `2px` offset to `a`, `button`, `input`, `select`, and `textarea` elements on `:focus-visible`.
+- **Contrast:** informative muted text uses `text-zinc-400` on dark zinc backgrounds; placeholders and metadata use the same for readability.
+- **Responsive prep:** the accounts grid uses `grid-cols-1` by default, `md:grid-cols-2`, and `xl:grid-cols-3`; the bottom navigation and top-bar wrapping prepare for the deferred mobile polish.
+
 ## Logout Page: `src/web/pages/logout.astro`
 
 The page renders a centered card inside `<main class="min-h-[calc(100vh-4rem)] flex items-center justify-center">`. The card has Tailwind utility classes for a translucent zinc panel with rounded corners, border, padding, blur, and hover transitions. The document title is `Sign out · Grapevine`.
@@ -280,7 +290,7 @@ The response and error shapes are documented in [api.md](api.md). Authentication
 
 ## Known Limitations and Gaps
 
-- Phases 1–3 are implemented: the dashboard loads owner, accounts, and transactions, renders summary cards, account cards, and recent transaction rows, and handles empty and error states. Account/transaction creation, editing, and deletion UI remain unimplemented (the `+ Add account` and `+ New transaction` buttons are disabled), and mobile polish is deferred to Phase 4.
+- Phases 1–4 are implemented: the dashboard loads owner, accounts, and transactions, renders summary cards, account cards, and recent transaction rows, handles empty and error states, and includes the desktop-first styling, focus states, and mobile bottom-bar structure. Account/transaction creation, editing, and deletion UI remain unimplemented (the `+ Add account` and `+ New transaction` buttons are disabled), and final mobile polish remains deferred.
 - There are no UI pages or forms for creating, editing, or deleting accounts or transactions, even though the API supports them.
 - `npm run types` does not type-check `.astro` files, and no Vitest/Playwright or other frontend test tooling is configured in `package.json`.
 - `logout.astro` displays the raw `error` string returned by `/api/auth/me` (for example `"Unauthorized"` or `"Server not initialized"`) in `#auth-error`, and falls back to `"Unknown"` for the displayed username when the request fails.

@@ -13,11 +13,14 @@ import Navigation from "../components/Navigation.astro";
 					<span class="text-lg font-bold tracking-tight text-white lg:hidden">
 						Grape<span class="text-zinc-400">vine</span>
 					</span>
-					<h1 class="text-2xl font-bold tracking-tight text-white">Overview</h1>
+					<div class="min-w-0">
+						<h1 class="text-2xl font-bold tracking-tight text-white">Overview</h1>
+						<p class="text-sm text-zinc-400">Accounts and recent activity at a glance.</p>
+					</div>
 				</div>
 
-				<div class="flex items-center gap-4 text-sm">
-					<span class="text-zinc-500">
+				<div class="flex flex-wrap items-center gap-3 text-sm sm:gap-4">
+					<span class="text-zinc-400">
 						Signed in as <span id="owner-name" class="text-zinc-100">…</span>
 					</span>
 					<a
@@ -41,16 +44,16 @@ import Navigation from "../components/Navigation.astro";
 						<h2 id="summary-heading" class="sr-only">Summary</h2>
 						<div class="grid gap-4 md:grid-cols-3">
 							<div class="rounded-2xl border border-zinc-800/50 bg-zinc-900/50 p-5 backdrop-blur">
-								<p class="text-sm text-zinc-400">Total balance</p>
-								<p id="total-balance" class="mt-2 text-2xl font-bold tracking-tight text-white">…</p>
+								<p class="text-xs font-medium tracking-wider text-zinc-400 uppercase">Total balance</p>
+								<p id="total-balance" class="mt-2 text-3xl font-bold tracking-tight text-white">…</p>
 							</div>
 							<div class="rounded-2xl border border-zinc-800/50 bg-zinc-900/50 p-5 backdrop-blur">
-								<p class="text-sm text-zinc-400">Accounts</p>
-								<p id="accounts-count" class="mt-2 text-2xl font-bold tracking-tight text-white">…</p>
+								<p class="text-xs font-medium tracking-wider text-zinc-400 uppercase">Accounts</p>
+								<p id="accounts-count" class="mt-2 text-3xl font-bold tracking-tight text-white">…</p>
 							</div>
 							<div class="rounded-2xl border border-zinc-800/50 bg-zinc-900/50 p-5 backdrop-blur">
-								<p class="text-sm text-zinc-400">Recent activity</p>
-								<p id="recent-activity" class="mt-2 text-2xl font-bold tracking-tight text-white">…</p>
+								<p class="text-xs font-medium tracking-wider text-zinc-400 uppercase">Recent activity</p>
+								<p id="recent-activity" class="mt-2 text-3xl font-bold tracking-tight text-white">…</p>
 							</div>
 						</div>
 					</section>
@@ -70,7 +73,7 @@ import Navigation from "../components/Navigation.astro";
 							</button>
 						</div>
 						<div id="accounts-grid" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-							<div class="rounded-2xl border border-dashed border-zinc-800/70 bg-zinc-900/30 p-8 text-center text-sm text-zinc-500 md:col-span-2 xl:col-span-3">
+							<div class="rounded-2xl border border-dashed border-zinc-800/70 bg-zinc-900/30 p-8 text-center text-sm text-zinc-400 md:col-span-2 xl:col-span-3">
 								Loading accounts…
 							</div>
 						</div>
@@ -91,7 +94,7 @@ import Navigation from "../components/Navigation.astro";
 							</button>
 						</div>
 						<div id="transactions-list" class="flex flex-col gap-3">
-							<div class="rounded-2xl border border-dashed border-zinc-800/70 bg-zinc-900/30 p-8 text-center text-sm text-zinc-500">
+							<div class="rounded-2xl border border-dashed border-zinc-800/70 bg-zinc-900/30 p-8 text-center text-sm text-zinc-400">
 								Loading transactions…
 							</div>
 						</div>
@@ -166,13 +169,13 @@ import Navigation from "../components/Navigation.astro";
 	};
 
 	const accountsPlaceholder = (message: string): string => `
-		<div class="rounded-2xl border border-dashed border-zinc-800/70 bg-zinc-900/30 p-8 text-center text-sm text-zinc-500 md:col-span-2 xl:col-span-3">
+		<div class="rounded-2xl border border-dashed border-zinc-800/70 bg-zinc-900/30 p-8 text-center text-sm text-zinc-400 md:col-span-2 xl:col-span-3">
 			${escapeHtml(message)}
 		</div>
 	`;
 
 	const transactionsPlaceholder = (message: string): string => `
-		<div class="rounded-2xl border border-dashed border-zinc-800/70 bg-zinc-900/30 p-8 text-center text-sm text-zinc-500">
+		<div class="rounded-2xl border border-dashed border-zinc-800/70 bg-zinc-900/30 p-8 text-center text-sm text-zinc-400">
 			${escapeHtml(message)}
 		</div>
 	`;
@@ -215,7 +218,7 @@ import Navigation from "../components/Navigation.astro";
 				});
 
 				return `
-					<div class="rounded-2xl border border-zinc-800/50 bg-zinc-900/50 p-5 backdrop-blur">
+					<div class="rounded-2xl border border-zinc-800/50 bg-zinc-900/50 p-5 backdrop-blur transition-colors hover:border-zinc-700/70">
 						<div class="flex items-start justify-between gap-3">
 							<h3 class="truncate text-base font-semibold tracking-tight text-white">${escapeHtml(account.name)}</h3>
 							<span class="shrink-0 rounded-full border border-zinc-700/70 bg-zinc-800/60 px-2 py-0.5 text-xs text-zinc-300 capitalize">${escapeHtml(account.type)}</span>
@@ -256,13 +259,13 @@ import Navigation from "../components/Navigation.astro";
 								: "border-zinc-700 bg-zinc-800/60 text-zinc-300";
 
 				return `
-					<div class="flex flex-col gap-3 rounded-xl border border-zinc-800/70 bg-zinc-900/50 p-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+					<div class="flex flex-col gap-3 rounded-xl border border-zinc-800/70 bg-zinc-900/50 p-4 backdrop-blur transition-colors hover:border-zinc-700/70 hover:bg-zinc-900/70 sm:flex-row sm:items-center sm:justify-between">
 						<div class="min-w-0">
 							<div class="flex flex-wrap items-center gap-2">
 								<span class="truncate text-sm font-medium text-zinc-100">${escapeHtml(txn.description || "No description")}</span>
 								<span class="rounded-full border px-2 py-0.5 text-xs capitalize ${statusClass}">${escapeHtml(status || "unknown")}</span>
 							</div>
-							<div class="mt-1 text-xs text-zinc-500">${escapeHtml(txn.date)}</div>
+							<div class="mt-1 text-xs text-zinc-400">${escapeHtml(txn.date)}</div>
 						</div>
 						<div class="shrink-0 text-sm font-semibold ${amountClass}">${escapeHtml(amountText)}</div>
 					</div>
