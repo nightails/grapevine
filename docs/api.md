@@ -4,7 +4,7 @@
 All API endpoints are relative to `/api`.
 
 ## Website Routes
-Routes outside `/api` serve the static frontend built by Astro and served from `dist/` through the Workers assets binding. The Worker redirects `/` to `/login`, which shows the currently authenticated owner and a sign-out link.
+Routes outside `/api` serve the static frontend built by Astro and served from `dist/` through the Workers assets binding. `/` serves the main dashboard shell, `/logout` shows the currently authenticated owner and a sign-out link, and `/login` redirects to `/`.
 
 ## Authentication
 All `/api/*` endpoints are protected by Cloudflare Access. A request must pass through Cloudflare Access and include a valid `Cf-Access-Jwt-Assertion` JWT header. The Worker validates the JWT signature, issuer, audience, and expiry, checks that the token email matches `OWNER_EMAIL`, and maps the request to the single seeded `OWNER_USER_ID`. There is no in-app registration, login, password storage, or session cookie.

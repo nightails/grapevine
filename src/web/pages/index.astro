@@ -1,0 +1,93 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Navigation from "../components/Navigation.astro";
+---
+
+<BaseLayout title="Overview · Grapevine">
+	<div class="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-[1400px] flex-col gap-6 pb-24 lg:flex-row lg:gap-8 lg:pb-0">
+		<Navigation />
+
+		<div class="flex min-w-0 flex-1 flex-col gap-6">
+			<header class="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/60 pb-4">
+				<div class="flex min-w-0 items-center gap-3">
+					<span class="text-lg font-bold tracking-tight text-white lg:hidden">
+						Grape<span class="text-zinc-400">vine</span>
+					</span>
+					<h1 class="text-2xl font-bold tracking-tight text-white">Overview</h1>
+				</div>
+
+				<div class="flex items-center gap-4 text-sm">
+					<span class="text-zinc-500">
+						Signed in as <span id="owner-name" class="text-zinc-100">…</span>
+					</span>
+					<a
+						href="/api/auth/logout"
+						class="rounded-lg border border-zinc-800 px-3 py-1.5 font-medium text-zinc-300 transition-colors hover:border-zinc-700 hover:bg-zinc-800 hover:text-white"
+					>
+						Sign out
+					</a>
+				</div>
+			</header>
+
+			<main class="flex-1">
+				<div id="overview" class="space-y-8 scroll-mt-8">
+					<section aria-labelledby="summary-heading">
+						<h2 id="summary-heading" class="sr-only">Summary</h2>
+						<div class="grid gap-4 md:grid-cols-3">
+							<div class="rounded-2xl border border-zinc-800/50 bg-zinc-900/50 p-5 backdrop-blur">
+								<p class="text-sm text-zinc-400">Total balance</p>
+								<p class="mt-2 text-2xl font-bold tracking-tight text-white">—</p>
+							</div>
+							<div class="rounded-2xl border border-zinc-800/50 bg-zinc-900/50 p-5 backdrop-blur">
+								<p class="text-sm text-zinc-400">Accounts</p>
+								<p class="mt-2 text-2xl font-bold tracking-tight text-white">—</p>
+							</div>
+							<div class="rounded-2xl border border-zinc-800/50 bg-zinc-900/50 p-5 backdrop-blur">
+								<p class="text-sm text-zinc-400">Recent activity</p>
+								<p class="mt-2 text-2xl font-bold tracking-tight text-white">—</p>
+							</div>
+						</div>
+					</section>
+
+					<section id="accounts" aria-labelledby="accounts-heading" class="scroll-mt-8">
+						<div class="mb-4 flex items-center justify-between gap-4">
+							<h2 id="accounts-heading" class="text-lg font-semibold tracking-tight text-white">
+								Accounts
+							</h2>
+							<button
+								type="button"
+								disabled
+								title="Coming soon"
+								class="cursor-not-allowed rounded-lg border border-zinc-800 px-3 py-1.5 text-sm font-medium text-zinc-500 opacity-70"
+							>
+								+ Add account
+							</button>
+						</div>
+						<div class="rounded-2xl border border-dashed border-zinc-800/70 bg-zinc-900/30 p-8 text-center text-sm text-zinc-500">
+							Accounts will appear here.
+						</div>
+					</section>
+
+					<section id="transactions" aria-labelledby="transactions-heading" class="scroll-mt-8">
+						<div class="mb-4 flex items-center justify-between gap-4">
+							<h2 id="transactions-heading" class="text-lg font-semibold tracking-tight text-white">
+								Recent transactions
+							</h2>
+							<button
+								type="button"
+								disabled
+								title="Coming soon"
+								class="cursor-not-allowed rounded-lg border border-zinc-800 px-3 py-1.5 text-sm font-medium text-zinc-500 opacity-70"
+							>
+								+ New transaction
+							</button>
+						</div>
+						<div class="rounded-2xl border border-dashed border-zinc-800/70 bg-zinc-900/30 p-8 text-center text-sm text-zinc-500">
+							Recent transactions will appear here.
+						</div>
+					</section>
+				</div>
+			</main>
+		</div>
+	</div>
+</BaseLayout>

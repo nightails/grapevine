@@ -1,10 +1,13 @@
 # Frontend
 
-This document describes the Grapevine frontend: the Astro site in `src/web/`, how it is built and served by the Worker, and the browser-side behavior on the login landing page.
+This document describes the Grapevine frontend: the Astro site in `src/web/`, how it is built and served by the Worker, the main dashboard shell at `/`, and the logout page at `/logout`.
 
 ## Overview
 
-The current frontend is a small static Astro site. It contains one page, `src/web/pages/login.astro`, which is the page Cloudflare Access users land on. It shows the name of the authenticated owner by calling `GET /api/auth/me` and provides a link to the Cloudflare Access logout endpoint. There is no index page; the Worker redirects `/` to `/login`.
+The frontend is a static Astro site with two pages:
+
+- `src/web/pages/index.astro` (served at `/`) is the main dashboard shell. It contains the desktop-first sidebar/top-bar layout, the shared navigation component, placeholder summary cards, placeholder account and transaction sections, and the Sign out link. Data loading is planned for Phase 2 of `docs/plans/main-landing-page.md`, so the owner name and dashboard values are currently placeholders.
+- `src/web/pages/logout.astro` (served at `/logout`) reuses the original login page design as the sign-out page. It shows the authenticated owner by calling `GET /api/auth/me` and provides a link to the Cloudflare Access logout endpoint.
 
 The UI is styled with Tailwind CSS 4 (imported through `src/web/styles/global.css` and wired in with the `@tailwindcss/vite` plugin). Astro builds static HTML and CSS into `dist/`, and the Cloudflare Worker serves those files through its assets binding.
 
@@ -12,12 +15,14 @@ The UI is styled with Tailwind CSS 4 (imported through `src/web/styles/global.cs
 
 | Path | Status | Purpose |
 | :--- | :--- | :--- |
-| `src/web/pages/login.astro` | Active | The `/login` landing page, including its client-side user-loading script. |
+| `src/web/pages/index.astro` | Active | Main dashboard shell at `/`: sidebar/top bar, placeholder summary cards, Accounts and Recent transactions section shells. |
+| `src/web/pages/logout.astro` | Active | Sign-out page at `/logout`, including the client-side owner lookup script. |
+| `src/web/components/Navigation.astro` | Active | Shared primary navigation items. Renders as the desktop sidebar and as the mobile bottom bar using the same markup. |
 | `src/web/layouts/BaseLayout.astro` | Active | Shared HTML shell, meta tags, animated background, and global layout styles. |
 | `src/web/styles/global.css` | Active | Imports Tailwind CSS and sets base `body` styles. |
 | `public/favicon.svg` | Active | Favicon copied into `dist/` and linked from `BaseLayout.astro`. |
 | `astro.config.mjs` | Active | Astro configuration: source directory, output directory, static output, Tailwind Vite plugin. |
-| `dist/` | Build output | Generated static site (`login/index.html`, `_astro/login.<hash>.css`, `favicon.svg`). Not hand-edited. |
+| `dist/` | Build output | Generated static site (`index.html`, `logout/index.html`, `_astro/BaseLayout.<hash>.css`, `favicon.svg`). Not hand-edited. |
 
 ## Build and Serving Pipeline
 
@@ -36,7 +41,7 @@ export default defineConfig({
 });
 ```
 
-- `srcDir: './src/web'` tells Astro to look for `pages/`, `layouts/`, and `styles/` under `src/web/`.
+- `srcDir: './src/web'` tells Astro to look for `pages/`, `layouts/`, `components/`, and `styles/` under `src/web/`.
 - `outDir: './dist'` writes static output into `dist/`.
 - `output: 'static'` produces plain static HTML and CSS with no server rendering at request time.
 - The `@tailwindcss/vite` plugin compiles the `@import "tailwindcss";` in `src/web/styles/global.css` and scans the Astro templates for utility classes.
@@ -46,20 +51,20 @@ export default defineConfig({
 - `wrangler.toml` sets `[assets] directory = "./dist"`, so the Workers assets binding serves the Astro build output.
 - `[build] command = "npx astro build"` and `watch_dir = ["src/web", "public"]` mean Wrangler builds the site before running or deploying and watches the frontend source and public files during development.
 - `cloudflare.config.ts` and `wrangler.config.ts` describe the same setup for the `cf`-style configuration and the experimental Wrangler config (`build.command`, `watchDir`, `assetsDirectory`).
-- `src/worker.ts` is the Worker entry point. It registers CORS on `*`, redirects `/` to `/login`, protects `/api/*` with Cloudflare Access middleware, and mounts the API routers. It does not serve HTML itself; non-API paths are handled by the assets binding.
+- `src/worker.ts` is the Worker entry point. It registers CORS on `*`, protects `/api/*` with Cloudflare Access middleware, mounts the API routers, and redirects `/login` to `/`. It does not serve HTML itself; non-API paths are handled by the assets binding.
+- The assets binding serves `dist/index.html` for `/` and the logout page for `/logout` (the assets layer responds with a `307` redirect from `/logout` to `/logout/` before serving `logout/index.html`).
 
 The built output currently contains:
 
 ```text
 dist/
   favicon.svg
-  login/index.html
-  _astro/login.<content-hash>.css
+  index.html
+  logout/index.html
+  _astro/BaseLayout.<content-hash>.css
 ```
 
-## Active Frontend: Login Landing Page
-
-### Shared layout: `src/web/layouts/BaseLayout.astro`
+## Shared layout: `src/web/layouts/BaseLayout.astro`
 
 `BaseLayout.astro` wraps every Astro page and accepts two optional props:
 
@@ -98,20 +103,54 @@ body {
 
 The `body` rule adds `padding: 2rem` and base colors; utility classes on `<body>` and elements control the actual visual theme.
 
-### Page: `src/web/pages/login.astro`
+## Main Dashboard Shell: `src/web/pages/index.astro`
 
-The page renders a centered card inside `<main class="min-h-[calc(100vh-4rem)] flex items-center justify-center">`. The card has Tailwind utility classes for a translucent zinc panel with rounded corners, border, padding, blur, and hover transitions.
+`index.astro` uses `BaseLayout` with `title="Overview · Grapevine"` and a centered, max-width `1400px` flex container. On `lg` and wider screens the container is a horizontal flex layout (`lg:flex-row`); below that it stacks vertically.
+
+Current contents:
+
+1. `<Navigation />` component.
+2. Top bar (`<header>`) with:
+   - A compact Grapevine wordmark visible below `lg` and the `<h1>Overview</h1>` page title.
+   - `Signed in as <span id="owner-name">…</span>` placeholder (the client script to populate it is planned for Phase 2).
+   - `<a href="/api/auth/logout">Sign out</a>`.
+3. `<main>` containing:
+   - `#overview` wrapper with three placeholder summary cards: Total balance, Accounts, Recent activity (values are `—` until Phase 3 data binding).
+   - `#accounts` section with a heading, a disabled `+ Add account` button (`title="Coming soon"`), and an “Accounts will appear here.” placeholder.
+   - `#transactions` section with a heading “Recent transactions”, a disabled `+ New transaction` button, and a “Recent transactions will appear here.” placeholder.
+
+There is no client-side data fetching on `index.astro` yet. Phase 2 will add the `Promise.all` fetch of `/api/auth/me`, `/api/accounts`, and `/api/transactions`, and Phase 3 will render the real dashboard content.
+
+### Navigation component: `src/web/components/Navigation.astro`
+
+The navigation is a single shared item list rendered as semantic `<nav aria-label="Primary">`. Each item is an anchor to an in-page section, so there are no dead links while the app is a single page:
+
+| Label | `href` | Active |
+| :--- | :--- | :--- |
+| Overview | `#overview` | Yes (`aria-current="page"`) |
+| Accounts | `#accounts` | No |
+| Transactions | `#transactions` | No |
+
+Responsive behavior (desktop sidebar becomes mobile bottom navigation):
+
+- **Below `lg` (mobile):** `fixed inset-x-0 bottom-0 z-30`, horizontally distributed items, full width, bottom safe-area padding via `env(safe-area-inset-bottom)`, translucent dark backdrop. The main container adds `pb-24` so content is not hidden behind the bar.
+- **`lg` and above (desktop):** sticky left sidebar (`lg:w-64`, `lg:h-[calc(100vh-4rem)]`, `lg:sticky lg:top-8`), vertical item stack, translucent zinc panel with border and rounded corners. The Grapevine wordmark and “Personal finance” subtitle are shown at the top of the sidebar.
+- The same `<a>` elements are used in both layouts; only layout classes change at the breakpoint.
+
+## Logout Page: `src/web/pages/logout.astro`
+
+The page renders a centered card inside `<main class="min-h-[calc(100vh-4rem)] flex items-center justify-center">`. The card has Tailwind utility classes for a translucent zinc panel with rounded corners, border, padding, blur, and hover transitions. The document title is `Sign out · Grapevine`.
 
 Content, top to bottom:
 
 1. Back link `<a href="https://nightails.dev">← nightails.dev</a>`.
 2. Heading `Grapevine`, with "vine" styled in a lighter gray.
-3. Text: "You are signed in through Cloudflare Access."
+3. Text: "You are signed in through Cloudflare Access. Use the button below to sign out."
 4. Status box containing `Signed in as` and `<span id="username">…</span>`, which starts as an ellipsis until the script resolves.
 5. Error paragraph `<p id="auth-error" class="hidden mt-4 text-sm text-rose-400" role="alert"></p>`.
 6. Sign-out link `<a href="/api/auth/logout">Sign out</a>`.
 
-#### Client-side script
+### Client-side script
 
 An inline Astro `<script>` (emitted as a module script after the HTML) performs the following:
 
@@ -136,14 +175,13 @@ Relevant backend behavior:
 - `GET /api/auth/logout` (in the same file) redirects to `${ACCESS_TEAM_DOMAIN}/cdn-cgi/access/logout`, where `ACCESS_TEAM_DOMAIN` has any trailing slash stripped.
 - All `/api/*` routes pass through `src/middleware/access.ts`, which validates the `Cf-Access-Jwt-Assertion` header (JWKS signature, issuer, audience, 60-second clock tolerance), checks the token email against `OWNER_EMAIL`, verifies the owner row for `OWNER_USER_ID`, and sets `userId` in the request context. Missing/invalid JWT returns `401`; a non-owner email returns `403`; incomplete server configuration or a missing owner row returns `500`.
 
-The page only displays identity and sign-out. It does not list accounts or transactions, and it does not call the account or transaction endpoints.
-
 ## Frontend API Surface
 
 | UI element | Request | Notes |
 | :--- | :--- | :--- |
-| Page load | `GET /api/auth/me` | Same-origin fetch with credentials. Renders `user.username` in `#username`. |
-| Sign out link | `GET /api/auth/logout` | Full navigation; server responds with a redirect to Cloudflare Access logout. |
+| Logout page load | `GET /api/auth/me` | Same-origin fetch with credentials. Renders `user.username` in `#username`. |
+| Sign out link (both pages) | `GET /api/auth/logout` | Full navigation; server responds with a redirect to Cloudflare Access logout. |
+| Dashboard load | Planned for Phase 2 | `GET /api/auth/me`, `GET /api/accounts`, and `GET /api/transactions` in parallel. |
 
 The response and error shapes are documented in [api.md](api.md). Authentication middleware details are in [architecture.md](architecture.md) and [environment_variables.md](environment_variables.md).
 
@@ -151,7 +189,7 @@ The response and error shapes are documented in [api.md](api.md). Authentication
 
 | Command | What it does | Notes |
 | :--- | :--- | :--- |
-| `npm run dev:web` | Runs `astro dev` | Frontend-only Astro dev server. API calls such as `/api/auth/me` are not served by Astro, so the page's user lookup will fail unless requests are proxied to the Worker. |
+| `npm run dev:web` | Runs `astro dev` | Frontend-only Astro dev server. API calls such as `/api/auth/me` are not served by Astro, so the logout page's user lookup will fail unless requests are proxied to the Worker. |
 | `npm run build` | Runs `astro build` | Writes static output to `dist/`. |
 | `npm run dev` | Runs `wrangler dev` | Runs the Worker locally; `wrangler.toml`'s `[build]` runs `npx astro build` first and `[assets]` serves `./dist`. Local API calls need a Cloudflare Access JWT in `Cf-Access-Jwt-Assertion` (see [deployment.md](deployment.md)). |
 | `npm run deploy` | Runs `astro build && wrangler deploy` | Builds the frontend and deploys Worker plus assets. Production deploys wrap this with the variable-injection scripts (see [deployment.md](deployment.md)). |
@@ -159,18 +197,18 @@ The response and error shapes are documented in [api.md](api.md). Authentication
 
 ### Adding or changing pages
 
-1. Add an `.astro` file under `src/web/pages/` (for example `src/web/pages/settings.astro`). Astro maps `pages/login.astro` to `/login`.
+1. Add an `.astro` file under `src/web/pages/` (for example `src/web/pages/settings.astro`). Astro maps `pages/index.astro` to `/`, `pages/logout.astro` to `/logout`, and `pages/settings.astro` to `/settings`.
 2. Wrap the page in `BaseLayout` imported from `../layouts/BaseLayout.astro` to inherit metadata, the animated background, and global styles.
 3. Use Tailwind utility classes directly in the template, or add global rules in `src/web/styles/global.css`.
 4. Put static files in `public/`; they are copied to the root of `dist/` (for example `public/favicon.svg` becomes `/favicon.svg`).
 5. Run `npm run build` and inspect `dist/`; `dist/` is generated and should not be edited by hand.
-6. If a new route should be the site root, update the `app.get('/', ...)` redirect in `src/worker.ts` (currently it always redirects to `/login`).
+6. `src/worker.ts` only implements the `/login` -> `/` redirect; `/` and all other non-API paths are served by the assets binding from `dist/`.
 
 ### Adding an API call from the frontend
 
 - Use `fetch("/api/...")` from the browser. In production, Cloudflare Access sits in front of the Worker and supplies the `Cf-Access-Jwt-Assertion` header; the Worker's `accessMiddleware` rejects requests without it.
-- Include `credentials: "same-origin"` (as `login.astro` does) when cookies should be sent.
-- Read the `error` field from JSON error responses, following the pattern in `login.astro`:
+- Include `credentials: "same-origin"` (as `logout.astro` does) when cookies should be sent.
+- Read the `error` field from JSON error responses, following the pattern in `logout.astro`:
 
   ```js
   const body = await res.json().catch(() => ({}));
@@ -183,11 +221,12 @@ The response and error shapes are documented in [api.md](api.md). Authentication
 
 ## Known Limitations and Gaps
 
-- The frontend is a single landing page. There are no UI pages for accounts or transactions, even though the API supports them.
-- There is no `src/web/pages/index.astro`; requests to `/` are redirected to `/login` by the Worker. A 404 for unknown static paths is left to the Workers assets binding.
+- Phase 1 is implemented: the dashboard shell and logout page exist, but the dashboard does not yet load or render API data. `#owner-name`, summary values, accounts, and transactions are placeholders.
+- There are no UI pages or forms for creating, editing, or deleting accounts or transactions, even though the API supports them.
 - `npm run types` does not type-check `.astro` files, and no Vitest/Playwright or other frontend test tooling is configured in `package.json`.
-- `login.astro` displays the raw `error` string returned by `/api/auth/me` (for example `"Unauthorized"` or `"Server not initialized"`) in `#auth-error`, and falls back to `"Unknown"` for the displayed username when the request fails.
-- The login page's card is `max-w-md` and centered; the layout uses `min-h-[calc(100vh-4rem)]` on the `<main>` element and `padding: 2rem` from `global.css`, with responsive behavior coming from Tailwind utilities.
+- `logout.astro` displays the raw `error` string returned by `/api/auth/me` (for example `"Unauthorized"` or `"Server not initialized"`) in `#auth-error`, and falls back to `"Unknown"` for the displayed username when the request fails.
+- The logout page's card is `max-w-md` and centered; the layout uses `min-h-[calc(100vh-4rem)]` on the `<main>` element and `padding: 2rem` from `global.css`, with responsive behavior coming from Tailwind utilities.
+- `/logout` responds with a `307` redirect to `/logout/` at the assets layer before serving the page.
 
 ## Related Documentation
 
@@ -196,3 +235,4 @@ The response and error shapes are documented in [api.md](api.md). Authentication
 - [Environment Variables](environment_variables.md) - Access values and build/runtime configuration.
 - [Deployment](deployment.md) - Production build, D1 migrations, and Cloudflare Access setup.
 - [Database](database.md) - D1 schema and migrations backing the API.
+- [Main Landing Page Plan](plans/main-landing-page.md) - Phased implementation plan for the dashboard.

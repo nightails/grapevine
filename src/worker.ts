@@ -11,8 +11,8 @@ const app = new Hono<AppEnv>();
 app.use('*', cors());
 
 // Static pages are built by Astro into ./dist and served by the assets binding.
-// There is no Astro index page yet, so send the root to the landing page.
-app.get('/', (c) => c.redirect('/login'));
+// The main dashboard is dist/index.html. The old /login route now redirects to it.
+app.get('/login', (c) => c.redirect('/'));
 
 // Cloudflare Access authenticates the request and provides the owner identity.
 app.use('/api/*', accessMiddleware);

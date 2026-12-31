@@ -8,7 +8,7 @@ Grapevine is a single Cloudflare Worker with two supporting pieces configured in
 
 | Component | Configuration | Purpose |
 | :--- | :--- | :--- |
-| Worker `grapevine` | `name = "grapevine"`, `main = "src/worker.ts"` | Runs the Hono API, validates Cloudflare Access JWTs, and redirects `/` to `/login`. |
+| Worker `grapevine` | `name = "grapevine"`, `main = "src/worker.ts"` | Runs the Hono API, validates Cloudflare Access JWTs, and redirects `/login` to `/`. |
 | Static frontend | `[assets] directory = "./dist"` | Serves the static Astro build output from `dist/`. |
 | Frontend build | `[build] command = "npx astro build"` | Builds the Astro site before Wrangler deploys the Worker (`npm run deploy`). |
 | D1 database | `[[d1_databases]] binding = "DB"`, `database_name = "grapevine-db"` | Stores the single owner, accounts, transactions, merchants, and the legacy sessions table. |
@@ -293,7 +293,7 @@ curl -i http://localhost:8787/api/accounts
 # HTTP/1.1 401 Unauthorized
 ```
 
-Then open the site in a browser and smoke-test the full flow: sign in through Cloudflare Access, confirm `/login` shows the owner, create an account, and create a transaction.
+Then open the site in a browser and smoke-test the flow: sign in through Cloudflare Access, confirm `/` shows the dashboard shell, confirm `/logout` shows the owner, and confirm the Sign out link redirects through Cloudflare Access logout.
 
 ## Optional: Custom Domain
 

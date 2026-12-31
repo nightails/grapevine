@@ -30,8 +30,8 @@ The selected layout is **Option A: classic sidebar dashboard** from the layout p
 
 ## Current State (as of this plan)
 
-- `src/worker.ts` redirects `/` to `/login`.
-- `src/web/pages/login.astro` fetches `GET /api/auth/me`, displays the owner username, and links to `GET /api/auth/logout`. This page is the candidate to reuse as the logout page at `/logout`.
+- `src/worker.ts` redirects `/login` to `/` (Phase 1); `/` serves the main dashboard shell `dist/index.html`.
+- `src/web/pages/index.astro` is the main dashboard shell at `/`, and `src/web/pages/logout.astro` is the reused sign-out page at `/logout` that fetches `GET /api/auth/me` and links to `GET /api/auth/logout`.
 - `src/web/layouts/BaseLayout.astro` provides metadata, an animated background, and shared global styles.
 - `src/web/styles/global.css` imports Tailwind CSS and sets base `body` styles.
 - Existing API endpoints available to the UI:
@@ -161,17 +161,17 @@ The reverse conversion (`cents / 100`) applies when displaying values, as descri
 
 ## Implementation Phases
 
-### Phase 1: Routing and page shell
+### Phase 1: Routing and page shell (implemented)
 
-- [ ] Create `src/web/pages/index.astro` using `BaseLayout`.
-- [ ] Build the desktop layout shell: fixed-width sidebar on the left, main content column on the right, top bar spanning the content area or full width.
-- [ ] Structure navigation as a single shared item list/component (`Navigation.astro` or equivalent) with semantic `<nav>` and `aria-current="page"` for the active item. The desktop sidebar and the future mobile bottom navigation must render the same items, so do not hardcode desktop-only markup inside the sidebar container.
-- [ ] Add navigation items: Overview (active), Accounts, Transactions, and any Add account / New transaction actions. Keep the item set small enough to fit in a 4-5 slot bottom bar on mobile.
-- [ ] Add top bar with page title, owner name placeholder, and Sign out link to `/api/auth/logout`.
-- [ ] Decide the navigation behavior for placeholder links: either disabled/inactive labels, anchor links to sections on the page, or links to future routes. Avoid dead links.
-- [ ] Reuse the current login page as the logout page: move `src/web/pages/login.astro` to `src/web/pages/logout.astro`, keep the owner lookup (`GET /api/auth/me`) and Sign out link (`GET /api/auth/logout`), and adjust the copy/title to make it the sign-out page.
-- [ ] Update `src/worker.ts` so `/` is served by the static `index.html` instead of redirecting to `/login`. Verify the Workers assets binding serves `dist/index.html` for `/`.
-- [ ] Decide whether `/login` should be removed, redirect to `/logout`, or be kept; the intended behavior is that `/logout` is the logout page.
+- [x] Create `src/web/pages/index.astro` using `BaseLayout`.
+- [x] Build the desktop layout shell: fixed-width sidebar on the left, main content column on the right, top bar spanning the content area or full width.
+- [x] Structure navigation as a single shared item list/component (`src/web/components/Navigation.astro`) with semantic `<nav>` and `aria-current="page"` for the active item. The desktop sidebar and the mobile bottom navigation render the same items and markup; responsive classes switch between layouts within the 4-5 slot budget.
+- [x] Add navigation items: Overview (active), Accounts, Transactions. Add account / New transaction actions are disabled `Coming soon` buttons in the page sections.
+- [x] Add top bar with page title, owner name placeholder (`#owner-name`), and Sign out link to `/api/auth/logout`.
+- [x] Use in-page anchor links (`#overview`, `#accounts`, `#transactions`) for navigation with matching section IDs, so there are no dead links.
+- [x] Reuse the current login page as the logout page: moved `src/web/pages/login.astro` to `src/web/pages/logout.astro`, kept the owner lookup (`GET /api/auth/me`) and Sign out link (`GET /api/auth/logout`), and adjusted the title/copy to make it the sign-out page.
+- [x] Update `src/worker.ts` so `/` is served by the static `index.html` instead of redirecting to `/login`. Verified the Workers assets binding serves `dist/index.html` for `/` (`200 OK`).
+- [x] Decided `/login` redirects to `/` in `src/worker.ts`; `/logout` is the logout page (assets returns `307` to `/logout/`, then `200`).
 
 ### Phase 2: Data loading and auth
 
@@ -239,7 +239,7 @@ The reverse conversion (`cents / 100`) applies when displaying values, as descri
 ## Risks and Open Questions
 
 - **Assets binding behavior for `/`:** confirm `dist/index.html` is served at `/` with the current Wrangler assets configuration. If not, add an explicit Worker route or assets fallback.
-- **Login page role:** decided: reuse the current login page as the logout page at `/logout`. The open implementation detail is whether `/login` should redirect to `/logout` or simply stop existing.
+- **Login page role:** decided and implemented in Phase 1: the current login page is now `/logout`, and `/login` redirects to `/`.
 - **Currency formatting:** decided: use `Intl.NumberFormat` with `style: "currency"`, default symbol output (conventional look), `signDisplay: "exceptZero"`, explicit `en-US` locale, and a malformed-code fallback. The legacy code's simple `currency + amount.toFixed(2)` format is not used.
 - **Transaction amount semantics:** decided and implemented in Phase 0: the transaction's `type` (`income` / `expense`) decides whether the UI displays `+` or `-`, and `amount` is stored as a non-negative integer in cents. The old frontend colored by the sign of `amount`, which this plan replaces.
 - **Future mobile work:** decided: the desktop sidebar becomes a bottom navigation bar on mobile. Therefore the navigation must be a shared, layout-agnostic item set from the start (same items, icons/labels, and active state), and the main content must leave bottom spacing so the fixed bar does not cover content. Final mobile visual polish remains deferred.

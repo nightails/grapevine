@@ -17,7 +17,7 @@ Grapevine is a personal finance web application built on the [Cloudflare Workers
 ## Components
 
 ### Entry Point & Worker
-- `src/worker.ts` is the application composition root. It configures CORS middleware, redirects `/` to `/login`, applies Cloudflare Access middleware to `/api/*`, and mounts the auth, accounts, and transactions API routers. Astro-generated static assets are served from `dist` through the Workers assets binding configured in `wrangler.toml`.
+- `src/worker.ts` is the application composition root. It configures CORS middleware, redirects `/login` to `/`, applies Cloudflare Access middleware to `/api/*`, and mounts the auth, accounts, and transactions API routers. Astro-generated static assets are served from `dist` through the Workers assets binding configured in `wrangler.toml`; the main dashboard is `dist/index.html`.
 
 ### Middleware
 - `src/middleware/access.ts` protects all API routes. It reads the `Cf-Access-Jwt-Assertion` header, verifies the JWT signature against the team's JWKS endpoint (`/cdn-cgi/access/certs`), validates the issuer (`ACCESS_TEAM_DOMAIN`) and audience (`ACCESS_AUD`), rejects tokens whose `email` does not match `OWNER_EMAIL`, verifies the single owner row exists, and injects `OWNER_USER_ID` into the request context as `userId`.
@@ -46,7 +46,9 @@ Grapevine is a personal finance web application built on the [Cloudflare Workers
 The frontend is documented in detail in [frontend.md](frontend.md).
 
 The Astro frontend is in `src/web/`:
-- `pages/login.astro` is the landing page shown after Cloudflare Access authentication. It loads `GET /api/auth/me` and links to the Access logout endpoint.
+- `pages/index.astro` is the main dashboard shell served at `/`. It renders the desktop sidebar/top bar layout, shared navigation, and placeholder summary, accounts, and transaction sections; data loading is scheduled for Phase 2 of the landing page plan.
+- `pages/logout.astro` is the sign-out page at `/logout`. It loads `GET /api/auth/me` and links to the Access logout endpoint.
+- `components/Navigation.astro` holds the shared navigation items, rendered as the desktop sidebar and the future mobile bottom bar with the same markup.
 - `layouts/BaseLayout.astro` provides the shared page layout, and `styles/global.css` imports Tailwind CSS.
 - `public/` contains static files such as the favicon. Astro builds the pages and public files into `dist/`, which the Worker serves through the Workers assets binding.
 
