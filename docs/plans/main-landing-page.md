@@ -181,15 +181,15 @@ The reverse conversion (`cents / 100`) applies when displaying values, as descri
 - [x] Render the owner username in the top bar (`#owner-name`), falling back to `Unknown` on failure.
 - [x] Add loading placeholders in the accounts (`#accounts-grid`) and transactions (`#transactions-list`) regions.
 
-### Phase 3: Dashboard content
+### Phase 3: Dashboard content (implemented)
 
-- [ ] Add the shared `formatCurrency` helper using `Intl.NumberFormat` with `style: "currency"`, default symbol display, `signDisplay: "exceptZero"`, explicit `en-US` locale, and a fallback for malformed currency codes.
-- [ ] Summary cards: total balance (grouped by currency if needed), accounts count, and recent activity count or monthly spending/income summary from transactions.
-- [ ] Accounts section: responsive grid of account cards showing name, type badge, and formatted balance (the symbol already conveys the currency).
-- [ ] Recent transactions section: list/table with description, date, status badge, signed amount, and colored amount classes.
-- [ ] Add "Add account" and "New transaction" buttons. For this phase they can either link to future routes or be visually disabled with a tooltip/status note; do not show broken form buttons.
-- [ ] Add empty states for zero accounts and zero transactions.
-- [ ] Add a small "View all" affordance for transactions only if a target exists; otherwise omit.
+- [x] Add the shared `formatCurrency` helper in `src/web/lib/format.ts` using `Intl.NumberFormat` with `style: "currency"`, default symbol display, `signDisplay: "exceptZero"` by default, explicit `en-US` locale, and a fallback for malformed currency codes.
+- [x] Summary cards: total balance grouped by currency (joined with ` · `), accounts count, and recent activity count (`transactions.length`).
+- [x] Accounts section: responsive grid of account cards showing escaped name, type badge, and formatted balance with symbol output; balance color reflects sign.
+- [x] Recent transactions section: list of the 5 most recent transactions with escaped description, date, status badge, signed amount derived from `type`, and rose/emerald amount colors.
+- [x] Add "Add account" and "New transaction" buttons as visually disabled `Coming soon` buttons.
+- [x] Add empty states for zero accounts and zero transactions.
+- [x] Omitted the "View all" affordance because no transactions route exists.
 
 ### Phase 4: Styling and polish
 

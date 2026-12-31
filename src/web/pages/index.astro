@@ -42,15 +42,15 @@ import Navigation from "../components/Navigation.astro";
 						<div class="grid gap-4 md:grid-cols-3">
 							<div class="rounded-2xl border border-zinc-800/50 bg-zinc-900/50 p-5 backdrop-blur">
 								<p class="text-sm text-zinc-400">Total balance</p>
-								<p id="total-balance" class="mt-2 text-2xl font-bold tracking-tight text-white">—</p>
+								<p id="total-balance" class="mt-2 text-2xl font-bold tracking-tight text-white">…</p>
 							</div>
 							<div class="rounded-2xl border border-zinc-800/50 bg-zinc-900/50 p-5 backdrop-blur">
 								<p class="text-sm text-zinc-400">Accounts</p>
-								<p id="accounts-count" class="mt-2 text-2xl font-bold tracking-tight text-white">—</p>
+								<p id="accounts-count" class="mt-2 text-2xl font-bold tracking-tight text-white">…</p>
 							</div>
 							<div class="rounded-2xl border border-zinc-800/50 bg-zinc-900/50 p-5 backdrop-blur">
 								<p class="text-sm text-zinc-400">Recent activity</p>
-								<p id="recent-activity" class="mt-2 text-2xl font-bold tracking-tight text-white">—</p>
+								<p id="recent-activity" class="mt-2 text-2xl font-bold tracking-tight text-white">…</p>
 							</div>
 						</div>
 					</section>
@@ -69,11 +69,10 @@ import Navigation from "../components/Navigation.astro";
 								+ Add account
 							</button>
 						</div>
-						<div
-							id="accounts-grid"
-							class="rounded-2xl border border-dashed border-zinc-800/70 bg-zinc-900/30 p-8 text-center text-sm text-zinc-500"
-						>
-							Loading accounts…
+						<div id="accounts-grid" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+							<div class="rounded-2xl border border-dashed border-zinc-800/70 bg-zinc-900/30 p-8 text-center text-sm text-zinc-500 md:col-span-2 xl:col-span-3">
+								Loading accounts…
+							</div>
 						</div>
 					</section>
 
@@ -91,11 +90,10 @@ import Navigation from "../components/Navigation.astro";
 								+ New transaction
 							</button>
 						</div>
-						<div
-							id="transactions-list"
-							class="rounded-2xl border border-dashed border-zinc-800/70 bg-zinc-900/30 p-8 text-center text-sm text-zinc-500"
-						>
-							Loading transactions…
+						<div id="transactions-list" class="flex flex-col gap-3">
+							<div class="rounded-2xl border border-dashed border-zinc-800/70 bg-zinc-900/30 p-8 text-center text-sm text-zinc-500">
+								Loading transactions…
+							</div>
 						</div>
 					</section>
 				</div>
@@ -105,36 +103,51 @@ import Navigation from "../components/Navigation.astro";
 </BaseLayout>
 
 <script>
+	import { formatCurrency } from "../lib/format";
+
 	type UserResponse = {
 		user: { id: string; username: string };
 	};
+	type Account = {
+		id: string;
+		name: string;
+		type: string;
+		balance: number;
+		currency: string;
+	};
 	type AccountsResponse = {
-		accounts: Array<{
-			id: string;
-			name: string;
-			type: string;
-			balance: number;
-			currency: string;
-		}>;
+		accounts: Account[];
+	};
+	type Transaction = {
+		id: string;
+		user_id: string;
+		account_id: string;
+		amount: number;
+		type: "income" | "expense";
+		currency: string;
+		description: string;
+		status: string;
+		date: string;
 	};
 	type TransactionsResponse = {
-		transactions: Array<{
-			id: string;
-			user_id: string;
-			account_id: string;
-			amount: number;
-			type: "income" | "expense";
-			currency: string;
-			description: string;
-			status: string;
-			date: string;
-		}>;
+		transactions: Transaction[];
 	};
+
+	const RECENT_TRANSACTIONS_LIMIT = 5;
 
 	const ownerNameEl = document.getElementById("owner-name") as HTMLSpanElement;
 	const errorEl = document.getElementById("dashboard-error") as HTMLParagraphElement;
+	const totalBalanceEl = document.getElementById("total-balance") as HTMLParagraphElement;
+	const accountsCountEl = document.getElementById("accounts-count") as HTMLParagraphElement;
+	const recentActivityEl = document.getElementById("recent-activity") as HTMLParagraphElement;
 	const accountsGrid = document.getElementById("accounts-grid") as HTMLDivElement;
 	const transactionsList = document.getElementById("transactions-list") as HTMLDivElement;
+
+	const escapeHtml = (value: unknown): string => {
+		const div = document.createElement("div");
+		div.textContent = String(value ?? "");
+		return div.innerHTML;
+	};
 
 	const apiGet = async <T,>(endpoint: string): Promise<T> => {
 		const res = await fetch(endpoint, { credentials: "same-origin" });
@@ -152,6 +165,112 @@ import Navigation from "../components/Navigation.astro";
 		errorEl.classList.remove("hidden");
 	};
 
+	const accountsPlaceholder = (message: string): string => `
+		<div class="rounded-2xl border border-dashed border-zinc-800/70 bg-zinc-900/30 p-8 text-center text-sm text-zinc-500 md:col-span-2 xl:col-span-3">
+			${escapeHtml(message)}
+		</div>
+	`;
+
+	const transactionsPlaceholder = (message: string): string => `
+		<div class="rounded-2xl border border-dashed border-zinc-800/70 bg-zinc-900/30 p-8 text-center text-sm text-zinc-500">
+			${escapeHtml(message)}
+		</div>
+	`;
+
+	const renderSummary = (accounts: Account[], transactions: Transaction[]) => {
+		const totalsByCurrency = new Map<string, number>();
+
+		for (const account of accounts) {
+			const currency = (account.currency || "USD").trim().toUpperCase() || "USD";
+			const balance = Number.isFinite(account.balance) ? account.balance : 0;
+			totalsByCurrency.set(currency, (totalsByCurrency.get(currency) ?? 0) + balance);
+		}
+
+		totalBalanceEl.textContent =
+			totalsByCurrency.size === 0
+				? formatCurrency(0, "USD", { signDisplay: "auto" })
+				: Array.from(totalsByCurrency.entries())
+						.map(([currency, cents]) => formatCurrency(cents, currency, { signDisplay: "auto" }))
+						.join(" · ");
+
+		accountsCountEl.textContent = String(accounts.length);
+		recentActivityEl.textContent = String(transactions.length);
+	};
+
+	const renderAccounts = (accounts: Account[]) => {
+		if (accounts.length === 0) {
+			accountsGrid.innerHTML = accountsPlaceholder(
+				"No accounts yet. Account creation is coming soon.",
+			);
+			return;
+		}
+
+		accountsGrid.innerHTML = accounts
+			.map((account) => {
+				const balance = Number.isFinite(account.balance) ? account.balance : 0;
+				const balanceClass =
+					balance < 0 ? "text-rose-400" : balance > 0 ? "text-emerald-400" : "text-zinc-100";
+				const balanceText = formatCurrency(balance, account.currency, {
+					signDisplay: "auto",
+				});
+
+				return `
+					<div class="rounded-2xl border border-zinc-800/50 bg-zinc-900/50 p-5 backdrop-blur">
+						<div class="flex items-start justify-between gap-3">
+							<h3 class="truncate text-base font-semibold tracking-tight text-white">${escapeHtml(account.name)}</h3>
+							<span class="shrink-0 rounded-full border border-zinc-700/70 bg-zinc-800/60 px-2 py-0.5 text-xs text-zinc-300 capitalize">${escapeHtml(account.type)}</span>
+						</div>
+						<p class="mt-3 text-2xl font-bold tracking-tight ${balanceClass}">${escapeHtml(balanceText)}</p>
+					</div>
+				`;
+			})
+			.join("");
+	};
+
+	const renderTransactions = (transactions: Transaction[]) => {
+		const recent = transactions.slice(0, RECENT_TRANSACTIONS_LIMIT);
+
+		if (recent.length === 0) {
+			transactionsList.innerHTML = transactionsPlaceholder("No transactions yet.");
+			return;
+		}
+
+		transactionsList.innerHTML = recent
+			.map((txn) => {
+				const magnitude = Math.abs(Number.isFinite(txn.amount) ? txn.amount : 0);
+				const signedCents = txn.type === "expense" ? -magnitude : magnitude;
+				const amountText = formatCurrency(signedCents, txn.currency, {
+					signDisplay: "exceptZero",
+				});
+				const amountClass =
+					signedCents < 0 ? "text-rose-400" : signedCents > 0 ? "text-emerald-400" : "text-zinc-100";
+
+				const status = String(txn.status || "");
+				const statusClass =
+					status === "completed"
+						? "border-emerald-500/30 bg-emerald-950/40 text-emerald-300"
+						: status === "pending"
+							? "border-amber-500/30 bg-amber-950/40 text-amber-300"
+							: status === "cancelled"
+								? "border-zinc-700 bg-zinc-800/60 text-zinc-400"
+								: "border-zinc-700 bg-zinc-800/60 text-zinc-300";
+
+				return `
+					<div class="flex flex-col gap-3 rounded-xl border border-zinc-800/70 bg-zinc-900/50 p-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+						<div class="min-w-0">
+							<div class="flex flex-wrap items-center gap-2">
+								<span class="truncate text-sm font-medium text-zinc-100">${escapeHtml(txn.description || "No description")}</span>
+								<span class="rounded-full border px-2 py-0.5 text-xs capitalize ${statusClass}">${escapeHtml(status || "unknown")}</span>
+							</div>
+							<div class="mt-1 text-xs text-zinc-500">${escapeHtml(txn.date)}</div>
+						</div>
+						<div class="shrink-0 text-sm font-semibold ${amountClass}">${escapeHtml(amountText)}</div>
+					</div>
+				`;
+			})
+			.join("");
+	};
+
 	const loadDashboard = async () => {
 		try {
 			const [me, accountsData, transactionsData] = await Promise.all([
@@ -165,19 +284,17 @@ import Navigation from "../components/Navigation.astro";
 			const accounts = accountsData.accounts ?? [];
 			const transactions = transactionsData.transactions ?? [];
 
-			accountsGrid.textContent =
-				accounts.length === 0
-					? "No accounts yet."
-					: `${accounts.length} ${accounts.length === 1 ? "account" : "accounts"} loaded.`;
-			transactionsList.textContent =
-				transactions.length === 0
-					? "No transactions yet."
-					: `${transactions.length} ${transactions.length === 1 ? "transaction" : "transactions"} loaded.`;
+			renderSummary(accounts, transactions);
+			renderAccounts(accounts);
+			renderTransactions(transactions);
 		} catch (error) {
 			ownerNameEl.textContent = "Unknown";
+			totalBalanceEl.textContent = "—";
+			accountsCountEl.textContent = "—";
+			recentActivityEl.textContent = "—";
 			showError(error instanceof Error ? error.message : "Failed to load dashboard");
-			accountsGrid.textContent = "Unable to load accounts.";
-			transactionsList.textContent = "Unable to load transactions.";
+			accountsGrid.innerHTML = accountsPlaceholder("Unable to load accounts.");
+			transactionsList.innerHTML = transactionsPlaceholder("Unable to load transactions.");
 		}
 	};
 

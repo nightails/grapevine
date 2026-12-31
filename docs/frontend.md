@@ -6,7 +6,7 @@ This document describes the Grapevine frontend: the Astro site in `src/web/`, ho
 
 The frontend is a static Astro site with two pages:
 
-- `src/web/pages/index.astro` (served at `/`) is the main dashboard shell. It contains the desktop-first sidebar/top-bar layout, the shared navigation component, the Phase 2 data-loading script, summary card placeholders, account and transaction regions, and the Sign out link. The owner name is loaded from `GET /api/auth/me`; the accounts and transactions data are fetched but not yet rendered as cards/rows (that is Phase 3 of `docs/plans/main-landing-page.md`), so the section regions show loaded counts or empty states for now.
+- `src/web/pages/index.astro` (served at `/`) is the main dashboard. It contains the desktop-first sidebar/top-bar layout, the shared navigation component, the data-loading script, summary cards, account cards, recent transaction rows, and the Sign out link. It loads the owner from `GET /api/auth/me`, `GET /api/accounts`, and `GET /api/transactions`, formats currency with `Intl.NumberFormat`, and shows empty/error states when data is missing or requests fail.
 - `src/web/pages/logout.astro` (served at `/logout`) reuses the original login page design as the sign-out page. It shows the authenticated owner by calling `GET /api/auth/me` and provides a link to the Cloudflare Access logout endpoint.
 
 The UI is styled with Tailwind CSS 4 (imported through `src/web/styles/global.css` and wired in with the `@tailwindcss/vite` plugin). Astro builds static HTML and CSS into `dist/`, and the Cloudflare Worker serves those files through its assets binding.
@@ -15,7 +15,8 @@ The UI is styled with Tailwind CSS 4 (imported through `src/web/styles/global.cs
 
 | Path | Status | Purpose |
 | :--- | :--- | :--- |
-| `src/web/pages/index.astro` | Active | Main dashboard shell at `/`: sidebar/top bar, Phase 2 data loading, placeholder summary cards, Accounts and Recent transactions regions. |
+| `src/web/pages/index.astro` | Active | Main dashboard at `/`: sidebar/top bar, data loading, summary cards, account cards, recent transaction rows. |
+| `src/web/lib/format.ts` | Active | `formatCurrency(cents, currency, options)` using `Intl.NumberFormat` with symbol display, `en-US` locale, `signDisplay` support, and a malformed-currency fallback. |
 | `src/web/pages/logout.astro` | Active | Sign-out page at `/logout`, including the client-side owner lookup script. |
 | `src/web/components/Navigation.astro` | Active | Shared primary navigation items. Renders as the desktop sidebar and as the mobile bottom bar using the same markup. |
 | `src/web/layouts/BaseLayout.astro` | Active | Shared HTML shell, meta tags, animated background, and global layout styles. |
@@ -116,13 +117,13 @@ Current contents:
    - `<a href="/api/auth/logout">Sign out</a>`.
 3. `<main>` containing:
    - `#dashboard-error`: hidden error banner with `role="alert"`, shown when a dashboard API request fails.
-   - `#overview` wrapper with three summary cards: Total balance (`#total-balance`), Accounts (`#accounts-count`), Recent activity (`#recent-activity`). Values are `—` until Phase 3 data binding.
+   - `#overview` wrapper with three summary cards: Total balance (`#total-balance`), Accounts (`#accounts-count`), Recent activity (`#recent-activity`). Values start as `…` and are filled by the script.
    - `#accounts` section with a heading, a disabled `+ Add account` button (`title="Coming soon"`), and `#accounts-grid` (starts with “Loading accounts…”).
    - `#transactions` section with a heading “Recent transactions”, a disabled `+ New transaction` button, and `#transactions-list` (starts with “Loading transactions…”).
 
-### Data loading script
+### Data loading and rendering script
 
-The inline `<script>` at the bottom of `index.astro` performs the Phase 2 loading flow:
+The inline `<script>` at the bottom of `index.astro` imports `formatCurrency` from `../lib/format` and performs the loading and rendering flow:
 
 1. Defines a small `apiGet<T>(endpoint)` helper that calls `fetch(endpoint, { credentials: "same-origin" })`.
 2. Parses the JSON body with `res.json().catch(() => ({}))`; if `!res.ok`, throws `new Error(body.error ?? \`Request failed (${res.status})\`)`.
@@ -132,14 +133,52 @@ The inline `<script>` at the bottom of `index.astro` performs the Phase 2 loadin
    - `GET /api/transactions`
 4. On success:
    - Sets `#owner-name` to `me.user?.username || "Unknown"`.
-   - Replaces the accounts loading text with `No accounts yet.` or `<n> account(s) loaded.`
-   - Replaces the transactions loading text with `No transactions yet.` or `<n> transaction(s) loaded.`
+   - Calls `renderSummary(accounts, transactions)`.
+   - Calls `renderAccounts(accounts)`.
+   - Calls `renderTransactions(transactions)`.
 5. On failure:
    - Sets `#owner-name` to `Unknown`.
+   - Sets summary values to `—`.
    - Shows the thrown message in `#dashboard-error` (removing `hidden`).
-   - Replaces both loading placeholders with `Unable to load accounts.` / `Unable to load transactions.` so nothing stays stuck on a loading state.
+   - Replaces both regions with `Unable to load accounts.` / `Unable to load transactions.` so nothing stays stuck on a loading state.
 
-The summary card values remain placeholders until Phase 3; the accounts and transactions regions show loaded/empty counts until Phase 3 replaces them with formatted account cards and transaction rows.
+#### Summary cards
+
+- **Total balance (`#total-balance`):** sums `account.balance` per currency in a `Map` and formats each total separately, joined with ` · ` (for example `$12,340.50 · €500.00`). This avoids combining different currencies. When there are no accounts, it shows `$0.00`. Uses `formatCurrency(..., { signDisplay: "auto" })`.
+- **Accounts (`#accounts-count`):** `accounts.length`.
+- **Recent activity (`#recent-activity`):** `transactions.length`.
+
+#### Accounts (`#accounts-grid`)
+
+- Renders a responsive grid (`md:grid-cols-2 xl:grid-cols-3`).
+- Each card shows the escaped account `name`, a `type` badge, and the balance formatted with `formatCurrency(balance, currency, { signDisplay: "auto" })`.
+- Balance color: rose for negative, emerald for positive, zinc for zero.
+- Empty state: “No accounts yet. Account creation is coming soon.”
+
+#### Recent transactions (`#transactions-list`)
+
+- Slices the API list to `RECENT_TRANSACTIONS_LIMIT = 5` rows (the API returns transactions ordered by `date DESC`).
+- Direction comes from `type`, not the sign of `amount`:
+  ```js
+  const magnitude = Math.abs(txn.amount);
+  const signedCents = txn.type === "expense" ? -magnitude : magnitude;
+  ```
+- Amounts are formatted with `formatCurrency(signedCents, txn.currency, { signDisplay: "exceptZero" })`, producing `+$2,500.00`, `-$4.50`, or `$0.00`.
+- Amount color: rose for negative, emerald for positive, zinc for zero.
+- Each row shows an escaped description (`No description` fallback), a status badge (`pending` amber, `completed` emerald, `cancelled` muted zinc, unknown neutral), the transaction date, and the formatted amount.
+- Empty state: “No transactions yet.”
+
+#### Currency helper: `src/web/lib/format.ts`
+
+```ts
+formatCurrency(cents: number, currency = "USD", options?: { signDisplay?: "auto" | "always" | "exceptZero" | "never" }): string
+```
+
+- Converts cents to major units (`cents / 100`) and formats with `Intl.NumberFormat("en-US", { style: "currency", currency, signDisplay })`.
+- Uses the default symbol display (`$`, `€`, `£`) and defaults `signDisplay` to `"exceptZero"`.
+- Normalizes currency codes to trimmed uppercase and falls back to `USD` when empty.
+- Catches `RangeError` for malformed currency codes and falls back to `${code} ${amount.toFixed(2)}`.
+- Example outputs: `formatCurrency(250000, "USD")` -> `+$2,500.00`, `formatCurrency(-450, "USD")` -> `-$4.50`, `formatCurrency(0, "USD")` -> `$0.00`, `formatCurrency(123450, "JPY")` -> `+¥1,235`.
 
 ### Navigation component: `src/web/components/Navigation.astro`
 
@@ -241,7 +280,7 @@ The response and error shapes are documented in [api.md](api.md). Authentication
 
 ## Known Limitations and Gaps
 
-- Phases 1 and 2 are implemented: the dashboard shell loads owner, accounts, and transaction data and handles request errors, but it does not yet render account cards or transaction rows (Phase 3). Summary values remain `—`, and the account/transaction regions show counts or empty-state text.
+- Phases 1–3 are implemented: the dashboard loads owner, accounts, and transactions, renders summary cards, account cards, and recent transaction rows, and handles empty and error states. Account/transaction creation, editing, and deletion UI remain unimplemented (the `+ Add account` and `+ New transaction` buttons are disabled), and mobile polish is deferred to Phase 4.
 - There are no UI pages or forms for creating, editing, or deleting accounts or transactions, even though the API supports them.
 - `npm run types` does not type-check `.astro` files, and no Vitest/Playwright or other frontend test tooling is configured in `package.json`.
 - `logout.astro` displays the raw `error` string returned by `/api/auth/me` (for example `"Unauthorized"` or `"Server not initialized"`) in `#auth-error`, and falls back to `"Unknown"` for the displayed username when the request fails.
