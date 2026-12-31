@@ -84,6 +84,7 @@ See [docs/database.md](docs/database.md) for details.
 ### 📚 Documentation
 
 - [Architecture](docs/architecture.md)
+- [Frontend](docs/frontend.md)
 - [Database](docs/database.md)
 - [Environment variables](docs/environment_variables.md)
 - [Deployment](docs/deployment.md)

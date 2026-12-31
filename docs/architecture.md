@@ -43,11 +43,12 @@ Grapevine is a personal finance web application built on the [Cloudflare Workers
 - `scripts/with-worker-vars.mjs`: Writes the Access values and owner identity from environment variables into `[vars]` in `wrangler.toml` while a command runs, then restores the placeholders.
 
 ### Frontend
+The frontend is documented in detail in [frontend.md](frontend.md).
+
 The Astro frontend is in `src/web/`:
 - `pages/login.astro` is the landing page shown after Cloudflare Access authentication. It loads `GET /api/auth/me` and links to the Access logout endpoint.
 - `layouts/BaseLayout.astro` provides the shared page layout, and `styles/global.css` imports Tailwind CSS.
 - `public/` contains static files such as the favicon. Astro builds the pages and public files into `dist/`, which the Worker serves through the Workers assets binding.
-- `src/frontend/` is a legacy frontend and is not used by the current Astro build.
 
 ### Build & Development
 - `npm run build` runs `astro build` and writes the static site to `dist/`.
