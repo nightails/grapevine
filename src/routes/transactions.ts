@@ -1,8 +1,17 @@
 import { Hono } from 'hono';
 import { TransactionQueries } from '../db';
+import type { TransactionType } from '../db';
 import type { AppEnv } from '../types';
 
 export const transactionsRoutes = new Hono<AppEnv>();
+
+function isTransactionType(value: unknown): value is TransactionType {
+  return value === 'income' || value === 'expense';
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
 
 transactionsRoutes.get('/', async (c) => {
   try {
@@ -38,10 +47,18 @@ transactionsRoutes.post('/', async (c) => {
       return c.json({ error: 'Unauthorized' }, 401);
     }
     
-    const { account_id, amount, currency, description, status, date } = await c.req.json();
+    const { account_id, amount, type, currency, description, status, date } = await c.req.json();
     
     if (!account_id || amount === undefined) {
       return c.json({ error: 'Account ID and amount are required' }, 400);
+    }
+    
+    if (!isNonNegativeInteger(amount)) {
+      return c.json({ error: 'Amount must be a non-negative integer in cents' }, 400);
+    }
+    
+    if (!isTransactionType(type)) {
+      return c.json({ error: 'Type must be income or expense' }, 400);
     }
     
     const env = c.env;
@@ -55,7 +72,7 @@ transactionsRoutes.post('/', async (c) => {
     const transactionDate = date || new Date().toISOString().split('T')[0];
     
     const transaction = await transactionQueries.addTransaction(
-      transactionId, now, now, userId, account_id, amount,
+      transactionId, now, now, userId, account_id, amount, type,
       transactionCurrency, transactionDescription, transactionStatus, transactionDate
     );
     
@@ -106,7 +123,15 @@ transactionsRoutes.put('/:id', async (c) => {
     }
     
     const transactionId = c.req.param('id');
-    const { amount, description, status, date } = await c.req.json();
+    const { amount, type, description, status, date } = await c.req.json();
+    
+    if (amount !== undefined && !isNonNegativeInteger(amount)) {
+      return c.json({ error: 'Amount must be a non-negative integer in cents' }, 400);
+    }
+    
+    if (type !== undefined && !isTransactionType(type)) {
+      return c.json({ error: 'Type must be income or expense' }, 400);
+    }
     
     const env = c.env;
     const transactionQueries = new TransactionQueries(env.DB);
@@ -123,12 +148,13 @@ transactionsRoutes.put('/:id', async (c) => {
     
     const now = new Date().toISOString();
     const updatedAmount = amount !== undefined ? amount : transaction.amount;
+    const updatedType = type !== undefined ? type : transaction.type;
     const updatedDescription = description !== undefined ? description : transaction.description;
     const updatedStatus = status !== undefined ? status : transaction.status;
     const updatedDate = date !== undefined ? date : transaction.date;
     
     await transactionQueries.updateTransactionById(
-      transactionId, now, updatedAmount, updatedDescription, updatedStatus, updatedDate
+      transactionId, now, updatedAmount, updatedType, updatedDescription, updatedStatus, updatedDate
     );
     
     return c.json({ message: 'Transaction updated successfully' });

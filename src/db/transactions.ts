@@ -1,5 +1,5 @@
 import { D1Database } from '@cloudflare/workers-types';
-import { Transaction } from './models';
+import { Transaction, TransactionType } from './models';
 
 export class TransactionQueries {
   private db: D1Database;
@@ -10,12 +10,12 @@ export class TransactionQueries {
 
   async addTransaction(
     id: string, createdAt: string, updatedAt: string, userId: string,
-    accountId: string, amount: number, currency: string,
+    accountId: string, amount: number, type: TransactionType, currency: string,
     description: string, status: string, date: string
   ): Promise<Transaction | null> {
     const result = await this.db.prepare(
-      `INSERT INTO transactions (id, created_at, updated_at, user_id, account_id, amount, currency, description, status, date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
-    ).bind(id, createdAt, updatedAt, userId, accountId, amount, currency, description, status, date).first<Transaction>();
+      `INSERT INTO transactions (id, created_at, updated_at, user_id, account_id, amount, type, currency, description, status, date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
+    ).bind(id, createdAt, updatedAt, userId, accountId, amount, type, currency, description, status, date).first<Transaction>();
     return result;
   }
 
@@ -41,12 +41,12 @@ export class TransactionQueries {
   }
 
   async updateTransactionById(
-    id: string, updatedAt: string, amount: number,
+    id: string, updatedAt: string, amount: number, type: TransactionType,
     description: string, status: string, date: string
   ): Promise<void> {
     await this.db.prepare(
-      `UPDATE transactions SET updated_at = ?, amount = ?, description = ?, status = ?, date = ? WHERE id = ?`
-    ).bind(updatedAt, amount, description, status, date, id).run();
+      `UPDATE transactions SET updated_at = ?, amount = ?, type = ?, description = ?, status = ?, date = ? WHERE id = ?`
+    ).bind(updatedAt, amount, type, description, status, date, id).run();
   }
 
   async removeTransactionById(id: string): Promise<void> {

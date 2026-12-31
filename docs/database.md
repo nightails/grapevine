@@ -45,11 +45,14 @@ Stores financial transactions for user accounts.
 | `user_id` | TEXT | NOT NULL, FOREIGN KEY | Owner ID referencing `users(id)`. |
 | `account_id` | TEXT | NOT NULL, FOREIGN KEY | Associated account ID referencing `accounts(id)`. |
 | `merchant` | TEXT | NULL | Optional merchant description. |
-| `amount` | INTEGER | NOT NULL, DEFAULT 0 | Amount in cents (positive for income/credit, negative for expenses). |
+| `amount` | INTEGER | NOT NULL, DEFAULT 0 | Non-negative amount in cents. Direction is determined by `type`. |
+| `type` | TEXT | NOT NULL, DEFAULT 'expense', CHECK (`income` or `expense`) | Transaction direction: `income` is displayed as `+`, `expense` as `-`. Added by `007_transaction_type.sql`. |
 | `currency` | TEXT | NOT NULL, DEFAULT 'USD' | Currency code. |
 | `description` | TEXT | NOT NULL, DEFAULT '' | Brief transaction description. |
 | `status` | TEXT | NOT NULL, DEFAULT 'pending' | Status (`pending`, `completed`, `cancelled`). |
 | `date` | TEXT | NOT NULL, DEFAULT CURRENT_DATE | Transaction date (`YYYY-MM-DD`). |
+
+The `007_transaction_type.sql` migration adds `type` and backfills existing rows from the sign of `amount` (`amount > 0` becomes `income`, `amount <= 0` becomes `expense`), then normalizes `amount` with `ABS(amount)` so all stored amounts are non-negative.
 
 ### `merchants`
 

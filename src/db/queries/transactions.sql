@@ -1,6 +1,6 @@
 -- name: AddTransaction :one
-INSERT INTO transactions (id, created_at, updated_at, user_id, account_id, amount, currency, description, status, date)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO transactions (id, created_at, updated_at, user_id, account_id, amount, type, currency, description, status, date)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING *;
 
 -- name: GetAllTransactions :many
@@ -17,6 +17,7 @@ UPDATE transactions
 SET
     updated_at = ?,
     amount = ?,
+    type = ?,
     description = ?,
     status = ?,
     date = ?

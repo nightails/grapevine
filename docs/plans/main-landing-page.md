@@ -42,7 +42,7 @@ The selected layout is **Option A: classic sidebar dashboard** from the layout p
   - `POST /api/accounts`, `DELETE /api/accounts/:id`
   - `POST /api/transactions`, `GET /api/transactions/:id`, `PUT /api/transactions/:id`, `DELETE /api/transactions/:id`
 - `accounts.balance` and `transactions.amount` are stored as integer cents in D1.
-- There is currently no transaction `type` (income/expense) column or API field. The design decision is that transaction type, not the sign of `amount`, determines whether a transaction is displayed as `+` or `-`, so backend changes are required before the dashboard can rely on it.
+- Transaction direction is explicit: `transactions.type` is `income` or `expense`, and `transactions.amount` is a non-negative integer in cents. The type, not the sign of `amount`, determines whether a transaction is displayed as `+` or `-`. This Phase 0 backend prerequisite is implemented (see below).
 
 ## Target Layout
 
@@ -92,7 +92,7 @@ Component extraction is optional for the first pass; a single `index.astro` is a
 | Accounts count | `accounts.length` | Simple summary metric. |
 | Account cards | `GET /api/accounts` -> `accounts[]` | Fields: `id`, `name`, `type`, `balance`, `currency`. |
 | Recent transactions | `GET /api/transactions` -> `transactions[]` | Fields used: `id`, `account_id`, `description`, `date`, `amount`, `currency`, `status`. Sort order is already `date DESC`. Slice to a recent count (for example 5–10) for the landing page. |
-| Transaction amount sign/color | `transactions[].type` plus `amount` | Design: `type` decides the sign (`income` -> positive, `expense` -> negative), while `amount` is stored as a non-negative cent value. Prefix income with `+`, render expenses in red and income in green. Requires new backend fields; see “Transaction type prerequisite” below. |
+| Transaction amount sign/color | `transactions[].type` plus `amount` | Design: `type` decides the sign (`income` -> positive, `expense` -> negative), while `amount` is stored as a non-negative cent value. Prefix income with `+`, render expenses in red and income in green. See “Transaction type prerequisite” below. |
 | Transaction status | `transactions[].status` | Render `pending`, `completed`, or `cancelled` with distinct styling. |
 
 ### Edge cases to handle
@@ -119,34 +119,27 @@ Behavior to preserve in the implementation:
 - Guard malformed currency codes with `try`/`catch` (the API accepts any truthy `currency` string) and fall back to `${code} ${(cents / 100).toFixed(2)}`.
 - Rely on `Intl` for grouping separators, sign placement, and currency-specific fraction digits (for example JPY shows zero decimals).
 
-### Transaction type prerequisite (not yet implemented)
+### Transaction type prerequisite (implemented)
 
-The current codebase has no transaction type field. Checking the existing implementation:
+Phase 0 is implemented. The schema and API now follow these rules:
 
-- `src/db/migrations/003_transactions.sql` defines `transactions` with `id`, timestamps, `user_id`, `account_id`, `merchant`, `amount`, `currency`, `description`, `status`, and `date`. There is no `type` column.
-- `src/db/models.ts` `Transaction` mirrors those columns and has no `type`.
-- `src/db/queries/transactions.sql` and `src/db/transactions.ts` insert/update only the existing columns; `PUT` updates `amount`, `description`, `status`, and `date`.
-- `src/routes/transactions.ts` accepts `account_id`, `amount`, `currency`, `description`, `status`, and `date` on `POST`, and `amount`, `description`, `status`, and `date` on `PUT`. There is no `type` input or validation.
-- Sign has therefore only ever been implicit in the numeric value of `amount` (the removed legacy frontend colored amounts by `amount >= 0`).
+- `src/db/migrations/007_transaction_type.sql` adds `type TEXT NOT NULL DEFAULT 'expense' CHECK (type IN ('income', 'expense'))`, backfills existing rows with `amount > 0` -> `income` and `amount <= 0` -> `expense`, then normalizes `amount` with `ABS(amount)`.
+- `src/db/models.ts` exports `TransactionType = 'income' | 'expense'` and `Transaction.type: TransactionType`.
+- `src/db/queries/transactions.sql` and `src/db/transactions.ts` read/write `type` in `AddTransaction` and `UpdateTransactionById`.
+- `src/routes/transactions.ts` validates amounts as non-negative integers in cents and requires `type` to be `income` or `expense` on `POST /api/transactions`; `PUT /api/transactions/:id` validates the same rules when `amount` or `type` is supplied.
+- `GET` endpoints return the new `type` field through `SELECT *`.
+- `docs/database.md` and `docs/api.md` document the new column, request fields, and validation errors.
 
-Required changes to implement the type-based design:
+Frontend display derives the signed value from `type`:
 
-1. **Migration:** add a new migration (for example `src/db/migrations/007_transaction_type.sql`) instead of editing `003_transactions.sql`. Add a column such as `type TEXT NOT NULL DEFAULT 'expense' CHECK (type IN ('income', 'expense'))`, and backfill existing rows (for example negative `amount` -> `expense`, positive `amount` -> `income`, or a chosen default) before enforcing constraints. Apply it with `npm run migrate` locally and `npm run migrate:remote` for production.
-2. **Types:** extend `Transaction` in `src/db/models.ts` with `type: 'income' | 'expense'` (or a shared `TransactionType` union).
-3. **Queries:** update `AddTransaction` and `UpdateTransactionById` in `src/db/queries/transactions.sql` and `src/db/transactions.ts` to read/write `type`.
-4. **Routes:** update `POST /api/transactions` in `src/routes/transactions.ts` to accept and validate `type` (defaulting only if appropriate), and allow it on `PUT /api/transactions/:id`. `GET` endpoints already return `SELECT *`, so they will include the new column automatically.
-5. **Display:** derive the signed amount in the frontend from type:
-   ```js
-   const signedCents = txn.type === "expense"
-     ? -Math.abs(txn.amount)
-     : Math.abs(txn.amount);
-   const label = formatCurrency(signedCents, txn.currency);
-   ```
-   The formatter's `signDisplay: "exceptZero"` then produces `-$4.50` and `+$2,500.00`.
-6. **Write path:** when the future transaction form is added, send a non-negative `amount` in cents plus `type: "income" | "expense"`; do not encode the sign in `amount`.
-7. **Docs and tests:** update `docs/api.md` (transaction request/response fields), `docs/database.md`, and `docs/frontend.md`, and verify existing transactions render correctly after the migration.
+```js
+const signedCents = txn.type === "expense"
+  ? -Math.abs(txn.amount)
+  : Math.abs(txn.amount);
+const label = formatCurrency(signedCents, txn.currency);
+```
 
-Until this backend change is applied, the dashboard has only `amount` and would have to fall back to `amount >= 0` for sign/color. The plan assumes the transaction type change lands before or with the main landing page.
+The formatter's `signDisplay: "exceptZero"` then produces `-$4.50` and `+$2,500.00`. When the future transaction form is added, send a non-negative integer `amount` in cents plus `type: "income" | "expense"`; do not encode the sign in `amount`.
 
 ### Writing amounts back to the API (future transaction/account forms)
 
@@ -156,7 +149,7 @@ When a future form collects an amount in major units (for example `12.34` in a n
 
 1. Parse and validate the input (`Number(value)`, check `Number.isFinite`).
 2. Convert to integer cents: `Math.round(value * 100)` (use `Math.round` to avoid floating-point results like `1234.0000000000002`).
-3. Send the amount as a non-negative integer in cents plus the transaction `type` (`"income"` or `"expense"`), after the type field described above is added. Do not encode the sign in `amount`.
+3. Send the amount as a non-negative integer in cents plus the transaction `type` (`"income"` or `"expense"`). Do not encode the sign in `amount`.
 4. Send the integer `amount` in the JSON body, and use the selected account's `currency` when creating the transaction if the API's default `USD` is not desired.
 
 The reverse conversion (`cents / 100`) applies when displaying values, as described above.
@@ -248,5 +241,5 @@ The reverse conversion (`cents / 100`) applies when displaying values, as descri
 - **Assets binding behavior for `/`:** confirm `dist/index.html` is served at `/` with the current Wrangler assets configuration. If not, add an explicit Worker route or assets fallback.
 - **Login page role:** decided: reuse the current login page as the logout page at `/logout`. The open implementation detail is whether `/login` should redirect to `/logout` or simply stop existing.
 - **Currency formatting:** decided: use `Intl.NumberFormat` with `style: "currency"`, default symbol output (conventional look), `signDisplay: "exceptZero"`, explicit `en-US` locale, and a malformed-code fallback. The legacy code's simple `currency + amount.toFixed(2)` format is not used.
-- **Transaction amount semantics:** decided: the transaction's `type` (`income` / `expense`) decides whether the UI displays `+` or `-`. The current codebase does not implement this field yet; the backend prerequisite changes are listed above. The old frontend colored by the sign of `amount`, which this plan replaces.
+- **Transaction amount semantics:** decided and implemented in Phase 0: the transaction's `type` (`income` / `expense`) decides whether the UI displays `+` or `-`, and `amount` is stored as a non-negative integer in cents. The old frontend colored by the sign of `amount`, which this plan replaces.
 - **Future mobile work:** decided: the desktop sidebar becomes a bottom navigation bar on mobile. Therefore the navigation must be a shared, layout-agnostic item set from the start (same items, icons/labels, and active state), and the main content must leave bottom spacing so the fixed bar does not cover content. Final mobile visual polish remains deferred.

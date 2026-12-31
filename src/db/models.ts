@@ -19,6 +19,8 @@ export interface Account {
   user_id: string;
 }
 
+export type TransactionType = 'income' | 'expense';
+
 export interface Transaction {
   id: string;
   created_at: string;
@@ -27,6 +29,7 @@ export interface Transaction {
   account_id: string;
   merchant: string | null;
   amount: number;
+  type: TransactionType;
   currency: string;
   description: string;
   status: string;

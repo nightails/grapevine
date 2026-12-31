@@ -105,6 +105,7 @@ Authorization: Required
       "user_id": "uuid",
       "account_id": "uuid",
       "amount": number,
+      "type": "income | expense",
       "currency": "string",
       "description": "string",
       "status": "string",
@@ -122,13 +123,16 @@ Content-Type: application/json
 
 {
   "account_id": "uuid",
-  "amount": number,
+  "amount": number (required, non-negative integer in cents),
+  "type": "string (required: income | expense)",
   "currency": "string (optional, default USD)",
   "description": "string (optional)",
   "status": "string (optional, default pending)",
   "date": "YYYY-MM-DD (optional, default today)"
 }
 ```
+`amount` is stored as a non-negative integer in cents; `type` carries the direction (`income` is displayed as `+`, `expense` as `-`). The API returns `400` if `amount` is negative or not an integer, or if `type` is missing or not `income`/`expense`.
+
 **Response (201):**
 ```json
 { "transaction": { ... } }
@@ -151,7 +155,8 @@ Authorization: Required
 Content-Type: application/json
 
 {
-  "amount": number (optional),
+  "amount": number (optional, non-negative integer in cents),
+  "type": "string (optional: income | expense)",
   "description": "string (optional)",
   "status": "string (optional)",
   "date": "YYYY-MM-DD (optional)"
