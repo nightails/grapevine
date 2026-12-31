@@ -173,13 +173,13 @@ The reverse conversion (`cents / 100`) applies when displaying values, as descri
 - [x] Update `src/worker.ts` so `/` is served by the static `index.html` instead of redirecting to `/login`. Verified the Workers assets binding serves `dist/index.html` for `/` (`200 OK`).
 - [x] Decided `/login` redirects to `/` in `src/worker.ts`; `/logout` is the logout page (assets returns `307` to `/logout/`, then `200`).
 
-### Phase 2: Data loading and auth
+### Phase 2: Data loading and auth (implemented)
 
-- [ ] Add a small client script in `index.astro` (or `src/web/lib/api.ts` if shared) that loads `/api/auth/me`, `/api/accounts`, and `/api/transactions` in parallel with `Promise.all`.
-- [ ] Use `credentials: "same-origin"` for all fetches.
-- [ ] Handle non-OK responses by reading `{ error }` and showing a visible error message; never leave the page stuck on loading placeholders.
-- [ ] Render the owner username in the top bar.
-- [ ] Add loading placeholders in the accounts and transactions regions.
+- [x] Add a small client script in `index.astro` that loads `/api/auth/me`, `/api/accounts`, and `/api/transactions` in parallel with `Promise.all` through an `apiGet<T>` helper.
+- [x] Use `credentials: "same-origin"` for all fetches.
+- [x] Handle non-OK responses by reading `{ error }` and showing a visible error message in `#dashboard-error` (`role="alert"`); on failure, replace loading placeholders with error text so the page is never stuck loading.
+- [x] Render the owner username in the top bar (`#owner-name`), falling back to `Unknown` on failure.
+- [x] Add loading placeholders in the accounts (`#accounts-grid`) and transactions (`#transactions-list`) regions.
 
 ### Phase 3: Dashboard content
 

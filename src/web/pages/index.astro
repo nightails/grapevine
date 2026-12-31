@@ -30,21 +30,27 @@ import Navigation from "../components/Navigation.astro";
 			</header>
 
 			<main class="flex-1">
+				<p
+					id="dashboard-error"
+					class="hidden mb-6 rounded-xl border border-rose-500/30 bg-rose-950/40 px-4 py-3 text-sm text-rose-300"
+					role="alert"
+				></p>
+
 				<div id="overview" class="space-y-8 scroll-mt-8">
 					<section aria-labelledby="summary-heading">
 						<h2 id="summary-heading" class="sr-only">Summary</h2>
 						<div class="grid gap-4 md:grid-cols-3">
 							<div class="rounded-2xl border border-zinc-800/50 bg-zinc-900/50 p-5 backdrop-blur">
 								<p class="text-sm text-zinc-400">Total balance</p>
-								<p class="mt-2 text-2xl font-bold tracking-tight text-white">—</p>
+								<p id="total-balance" class="mt-2 text-2xl font-bold tracking-tight text-white">—</p>
 							</div>
 							<div class="rounded-2xl border border-zinc-800/50 bg-zinc-900/50 p-5 backdrop-blur">
 								<p class="text-sm text-zinc-400">Accounts</p>
-								<p class="mt-2 text-2xl font-bold tracking-tight text-white">—</p>
+								<p id="accounts-count" class="mt-2 text-2xl font-bold tracking-tight text-white">—</p>
 							</div>
 							<div class="rounded-2xl border border-zinc-800/50 bg-zinc-900/50 p-5 backdrop-blur">
 								<p class="text-sm text-zinc-400">Recent activity</p>
-								<p class="mt-2 text-2xl font-bold tracking-tight text-white">—</p>
+								<p id="recent-activity" class="mt-2 text-2xl font-bold tracking-tight text-white">—</p>
 							</div>
 						</div>
 					</section>
@@ -63,8 +69,11 @@ import Navigation from "../components/Navigation.astro";
 								+ Add account
 							</button>
 						</div>
-						<div class="rounded-2xl border border-dashed border-zinc-800/70 bg-zinc-900/30 p-8 text-center text-sm text-zinc-500">
-							Accounts will appear here.
+						<div
+							id="accounts-grid"
+							class="rounded-2xl border border-dashed border-zinc-800/70 bg-zinc-900/30 p-8 text-center text-sm text-zinc-500"
+						>
+							Loading accounts…
 						</div>
 					</section>
 
@@ -82,8 +91,11 @@ import Navigation from "../components/Navigation.astro";
 								+ New transaction
 							</button>
 						</div>
-						<div class="rounded-2xl border border-dashed border-zinc-800/70 bg-zinc-900/30 p-8 text-center text-sm text-zinc-500">
-							Recent transactions will appear here.
+						<div
+							id="transactions-list"
+							class="rounded-2xl border border-dashed border-zinc-800/70 bg-zinc-900/30 p-8 text-center text-sm text-zinc-500"
+						>
+							Loading transactions…
 						</div>
 					</section>
 				</div>
@@ -91,3 +103,83 @@ import Navigation from "../components/Navigation.astro";
 		</div>
 	</div>
 </BaseLayout>
+
+<script>
+	type UserResponse = {
+		user: { id: string; username: string };
+	};
+	type AccountsResponse = {
+		accounts: Array<{
+			id: string;
+			name: string;
+			type: string;
+			balance: number;
+			currency: string;
+		}>;
+	};
+	type TransactionsResponse = {
+		transactions: Array<{
+			id: string;
+			user_id: string;
+			account_id: string;
+			amount: number;
+			type: "income" | "expense";
+			currency: string;
+			description: string;
+			status: string;
+			date: string;
+		}>;
+	};
+
+	const ownerNameEl = document.getElementById("owner-name") as HTMLSpanElement;
+	const errorEl = document.getElementById("dashboard-error") as HTMLParagraphElement;
+	const accountsGrid = document.getElementById("accounts-grid") as HTMLDivElement;
+	const transactionsList = document.getElementById("transactions-list") as HTMLDivElement;
+
+	const apiGet = async <T,>(endpoint: string): Promise<T> => {
+		const res = await fetch(endpoint, { credentials: "same-origin" });
+		const body = (await res.json().catch(() => ({}))) as { error?: string };
+
+		if (!res.ok) {
+			throw new Error(body.error ?? `Request failed (${res.status})`);
+		}
+
+		return body as T;
+	};
+
+	const showError = (message: string) => {
+		errorEl.textContent = message;
+		errorEl.classList.remove("hidden");
+	};
+
+	const loadDashboard = async () => {
+		try {
+			const [me, accountsData, transactionsData] = await Promise.all([
+				apiGet<UserResponse>("/api/auth/me"),
+				apiGet<AccountsResponse>("/api/accounts"),
+				apiGet<TransactionsResponse>("/api/transactions"),
+			]);
+
+			ownerNameEl.textContent = me.user?.username || "Unknown";
+
+			const accounts = accountsData.accounts ?? [];
+			const transactions = transactionsData.transactions ?? [];
+
+			accountsGrid.textContent =
+				accounts.length === 0
+					? "No accounts yet."
+					: `${accounts.length} ${accounts.length === 1 ? "account" : "accounts"} loaded.`;
+			transactionsList.textContent =
+				transactions.length === 0
+					? "No transactions yet."
+					: `${transactions.length} ${transactions.length === 1 ? "transaction" : "transactions"} loaded.`;
+		} catch (error) {
+			ownerNameEl.textContent = "Unknown";
+			showError(error instanceof Error ? error.message : "Failed to load dashboard");
+			accountsGrid.textContent = "Unable to load accounts.";
+			transactionsList.textContent = "Unable to load transactions.";
+		}
+	};
+
+	void loadDashboard();
+</script>

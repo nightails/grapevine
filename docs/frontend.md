@@ -6,7 +6,7 @@ This document describes the Grapevine frontend: the Astro site in `src/web/`, ho
 
 The frontend is a static Astro site with two pages:
 
-- `src/web/pages/index.astro` (served at `/`) is the main dashboard shell. It contains the desktop-first sidebar/top-bar layout, the shared navigation component, placeholder summary cards, placeholder account and transaction sections, and the Sign out link. Data loading is planned for Phase 2 of `docs/plans/main-landing-page.md`, so the owner name and dashboard values are currently placeholders.
+- `src/web/pages/index.astro` (served at `/`) is the main dashboard shell. It contains the desktop-first sidebar/top-bar layout, the shared navigation component, the Phase 2 data-loading script, summary card placeholders, account and transaction regions, and the Sign out link. The owner name is loaded from `GET /api/auth/me`; the accounts and transactions data are fetched but not yet rendered as cards/rows (that is Phase 3 of `docs/plans/main-landing-page.md`), so the section regions show loaded counts or empty states for now.
 - `src/web/pages/logout.astro` (served at `/logout`) reuses the original login page design as the sign-out page. It shows the authenticated owner by calling `GET /api/auth/me` and provides a link to the Cloudflare Access logout endpoint.
 
 The UI is styled with Tailwind CSS 4 (imported through `src/web/styles/global.css` and wired in with the `@tailwindcss/vite` plugin). Astro builds static HTML and CSS into `dist/`, and the Cloudflare Worker serves those files through its assets binding.
@@ -15,7 +15,7 @@ The UI is styled with Tailwind CSS 4 (imported through `src/web/styles/global.cs
 
 | Path | Status | Purpose |
 | :--- | :--- | :--- |
-| `src/web/pages/index.astro` | Active | Main dashboard shell at `/`: sidebar/top bar, placeholder summary cards, Accounts and Recent transactions section shells. |
+| `src/web/pages/index.astro` | Active | Main dashboard shell at `/`: sidebar/top bar, Phase 2 data loading, placeholder summary cards, Accounts and Recent transactions regions. |
 | `src/web/pages/logout.astro` | Active | Sign-out page at `/logout`, including the client-side owner lookup script. |
 | `src/web/components/Navigation.astro` | Active | Shared primary navigation items. Renders as the desktop sidebar and as the mobile bottom bar using the same markup. |
 | `src/web/layouts/BaseLayout.astro` | Active | Shared HTML shell, meta tags, animated background, and global layout styles. |
@@ -112,14 +112,34 @@ Current contents:
 1. `<Navigation />` component.
 2. Top bar (`<header>`) with:
    - A compact Grapevine wordmark visible below `lg` and the `<h1>Overview</h1>` page title.
-   - `Signed in as <span id="owner-name">…</span>` placeholder (the client script to populate it is planned for Phase 2).
+   - `Signed in as <span id="owner-name">…</span>`, populated by the client script.
    - `<a href="/api/auth/logout">Sign out</a>`.
 3. `<main>` containing:
-   - `#overview` wrapper with three placeholder summary cards: Total balance, Accounts, Recent activity (values are `—` until Phase 3 data binding).
-   - `#accounts` section with a heading, a disabled `+ Add account` button (`title="Coming soon"`), and an “Accounts will appear here.” placeholder.
-   - `#transactions` section with a heading “Recent transactions”, a disabled `+ New transaction` button, and a “Recent transactions will appear here.” placeholder.
+   - `#dashboard-error`: hidden error banner with `role="alert"`, shown when a dashboard API request fails.
+   - `#overview` wrapper with three summary cards: Total balance (`#total-balance`), Accounts (`#accounts-count`), Recent activity (`#recent-activity`). Values are `—` until Phase 3 data binding.
+   - `#accounts` section with a heading, a disabled `+ Add account` button (`title="Coming soon"`), and `#accounts-grid` (starts with “Loading accounts…”).
+   - `#transactions` section with a heading “Recent transactions”, a disabled `+ New transaction` button, and `#transactions-list` (starts with “Loading transactions…”).
 
-There is no client-side data fetching on `index.astro` yet. Phase 2 will add the `Promise.all` fetch of `/api/auth/me`, `/api/accounts`, and `/api/transactions`, and Phase 3 will render the real dashboard content.
+### Data loading script
+
+The inline `<script>` at the bottom of `index.astro` performs the Phase 2 loading flow:
+
+1. Defines a small `apiGet<T>(endpoint)` helper that calls `fetch(endpoint, { credentials: "same-origin" })`.
+2. Parses the JSON body with `res.json().catch(() => ({}))`; if `!res.ok`, throws `new Error(body.error ?? \`Request failed (${res.status})\`)`.
+3. On page load, calls `Promise.all` for:
+   - `GET /api/auth/me`
+   - `GET /api/accounts`
+   - `GET /api/transactions`
+4. On success:
+   - Sets `#owner-name` to `me.user?.username || "Unknown"`.
+   - Replaces the accounts loading text with `No accounts yet.` or `<n> account(s) loaded.`
+   - Replaces the transactions loading text with `No transactions yet.` or `<n> transaction(s) loaded.`
+5. On failure:
+   - Sets `#owner-name` to `Unknown`.
+   - Shows the thrown message in `#dashboard-error` (removing `hidden`).
+   - Replaces both loading placeholders with `Unable to load accounts.` / `Unable to load transactions.` so nothing stays stuck on a loading state.
+
+The summary card values remain placeholders until Phase 3; the accounts and transactions regions show loaded/empty counts until Phase 3 replaces them with formatted account cards and transaction rows.
 
 ### Navigation component: `src/web/components/Navigation.astro`
 
@@ -181,7 +201,7 @@ Relevant backend behavior:
 | :--- | :--- | :--- |
 | Logout page load | `GET /api/auth/me` | Same-origin fetch with credentials. Renders `user.username` in `#username`. |
 | Sign out link (both pages) | `GET /api/auth/logout` | Full navigation; server responds with a redirect to Cloudflare Access logout. |
-| Dashboard load | Planned for Phase 2 | `GET /api/auth/me`, `GET /api/accounts`, and `GET /api/transactions` in parallel. |
+| Dashboard load | `GET /api/auth/me`, `GET /api/accounts`, `GET /api/transactions` | Same-origin fetches run in parallel with `Promise.all`. Errors are read from `{ error }` and shown in `#dashboard-error`. |
 
 The response and error shapes are documented in [api.md](api.md). Authentication middleware details are in [architecture.md](architecture.md) and [environment_variables.md](environment_variables.md).
 
@@ -221,7 +241,7 @@ The response and error shapes are documented in [api.md](api.md). Authentication
 
 ## Known Limitations and Gaps
 
-- Phase 1 is implemented: the dashboard shell and logout page exist, but the dashboard does not yet load or render API data. `#owner-name`, summary values, accounts, and transactions are placeholders.
+- Phases 1 and 2 are implemented: the dashboard shell loads owner, accounts, and transaction data and handles request errors, but it does not yet render account cards or transaction rows (Phase 3). Summary values remain `—`, and the account/transaction regions show counts or empty-state text.
 - There are no UI pages or forms for creating, editing, or deleting accounts or transactions, even though the API supports them.
 - `npm run types` does not type-check `.astro` files, and no Vitest/Playwright or other frontend test tooling is configured in `package.json`.
 - `logout.astro` displays the raw `error` string returned by `/api/auth/me` (for example `"Unauthorized"` or `"Server not initialized"`) in `#auth-error`, and falls back to `"Unknown"` for the displayed username when the request fails.
