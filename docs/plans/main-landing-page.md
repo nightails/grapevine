@@ -206,21 +206,23 @@ The reverse conversion (`cents / 100`) applies when displaying values, as descri
   - Top bar uses flex-wrap and keeps owner/Sign out controls accessible on both layouts.
   - Final mobile visual polish remains deferred as planned.
 
-### Phase 5: Verification and documentation
+### Phase 5: Verification and documentation (implemented)
 
-- [ ] Run `npm run types` (note: it does not type-check `.astro` files).
-- [ ] Run `npm run build` and confirm `dist/index.html` is generated alongside `dist/logout/index.html`.
-- [ ] Run `npm run dev` with a valid Access JWT in `Cf-Access-Jwt-Assertion` and verify:
-  - `/` renders the dashboard.
-  - `/logout` renders the reused logout page with the owner username and Sign out link.
-  - Owner name loads from `/api/auth/me`.
-  - Existing accounts render with correct cents-to-dollars formatting using the currency symbol output (for example `$3,200.00`).
-  - Existing transactions render in descending date order with correct sign/color (`+$2,500.00`, `-$4.50`, `$0.00`).
-  - Empty states appear when the database has no accounts or transactions.
-  - Sign out navigates to the Access logout redirect.
-- [ ] Update `docs/frontend.md` to describe the new landing page, file structure, and data flow.
-- [ ] Update `docs/architecture.md`, `docs/api.md`, `docs/frontend.md`, and `docs/deployment.md` website-route descriptions (they currently say `/` redirects to `/login` and describe `login.astro`).
-- [ ] Update `README.md` feature/quick-start text if it still describes `/login` as the landing page.
+- [x] Run `npm run types` (note: it does not type-check `.astro` files). Passed with no errors.
+- [x] Run `npm run build` and confirm `dist/index.html` is generated alongside `dist/logout/index.html`. Both were generated along with `dist/_astro/BaseLayout.<hash>.css` and `dist/favicon.svg`.
+- [x] Run the local Worker with an RS256 Access JWT (signed by a local test JWKS server) and verify:
+  - `/` renders the dashboard (`200 OK`, built script and dashboard markup present).
+  - `/logout` renders the reused logout page with the owner username and Sign out link (`200 OK` after the assets layer's `/logout` -> `/logout/` redirect; title `Sign out · Grapevine`, page calls `/api/auth/me`).
+  - Owner name loads from `/api/auth/me` (`200 OK`, `{"user":{"id":"11111111-1111-1111-1111-111111111111","username":"owner"}}`).
+  - Existing accounts are returned with integer cents and formatted with `Intl.NumberFormat` symbol output by `formatCurrency` (verified `formatCurrency(320000, "USD", { signDisplay: "auto" })` -> `$3,200.00`; API returned `balance: 320000`).
+  - Transactions are returned in `date DESC` order with `type`; `formatCurrency` produces `+$2,500.00`, `-$4.50`, and `$0.00` for the expected signed cents.
+  - Empty API lists return `{"accounts":[]}` and `{"transactions":[]}` and the dashboard script branches to the corresponding empty-state text.
+  - `GET /api/auth/logout` returns `302` with `Location: <ACCESS_TEAM_DOMAIN>/cdn-cgi/access/logout` (verified `http://127.0.0.1:9099/cdn-cgi/access/logout`).
+  - `POST /api/transactions` accepted a valid `{ amount: 250000, type: "income" }` (`201`) and rejected `{ amount: -450, type: "expense" }` (`400`, `Amount must be a non-negative integer in cents`).
+  - Browser-side DOM rendering was not exercised in a real browser in this environment (no browser/Playwright installed); the built HTML/JS and API responses were inspected directly.
+- [x] Update `docs/frontend.md` to describe the new landing page, file structure, and data flow.
+- [x] Update `docs/architecture.md`, `docs/api.md`, `docs/frontend.md`, and `docs/deployment.md` website-route descriptions (now `/` dashboard, `/logout` logout page, `/login` redirects to `/`).
+- [x] Update `README.md` feature/quick-start text to describe the dashboard, `/logout`, and `/login` redirect.
 
 ## Acceptance Criteria
 

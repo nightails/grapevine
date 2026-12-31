@@ -5,7 +5,7 @@
 > [!WARNING]
 > This project is in early development and is subject to frequent breaking changes. Use with caution.
 
-Grapevine is a personal finance web application built on Cloudflare Workers and D1 database. It provides a full REST API and responsive single-page web interface with Cloudflare Access authentication, account management, and transaction tracking, deployed on Cloudflare's global edge network.
+Grapevine is a personal finance web application built on Cloudflare Workers and D1 database. It provides a full REST API and a desktop-first Astro web dashboard with Cloudflare Access authentication, account overview, recent transaction tracking, and a dedicated logout page, deployed on Cloudflare's global edge network.
 
 ## 🌐 Quick Start
 
@@ -27,7 +27,7 @@ cf dev
 
 > This repository has both `wrangler.toml` and `cloudflare.config.ts`. Production deploys currently use Wrangler (`npm run deploy`) because `cf build` and `cf deploy` can't build this Astro project yet. See [docs/deployment.md](docs/deployment.md) for details.
 
-Then open `http://localhost:8787` in your browser. Local API requests require a Cloudflare Access JWT in the `Cf-Access-Jwt-Assertion` header; see [docs/deployment.md](docs/deployment.md) for local development with `cloudflared access token`.
+Then open `http://localhost:8787` in your browser to view the dashboard. The sign-out page is at `/logout`, and `/login` redirects to `/`. Local API requests require a Cloudflare Access JWT in the `Cf-Access-Jwt-Assertion` header; see [docs/deployment.md](docs/deployment.md) for local development with `cloudflared access token`.
 
 ### Deploy to Production
 
@@ -40,7 +40,7 @@ See [docs/api.md](docs/api.md) for the full API documentation.
 - **User Authentication**: Single-owner authentication via Cloudflare Access JWT validation (RS256) with no in-app registration or password storage.
 - **Account Management**: Create and track multiple financial accounts (checking, savings, credit card, cash) with balance and currency tracking.
 - **Transaction Tracking**: Record transactions across accounts with amount, category, date, and status.
-- **Single Page Application**: Fast, dark-mode terminal-inspired responsive UI served directly from Cloudflare edge.
+- **Web Dashboard**: Static Astro frontend served from the Cloudflare edge with a desktop-first sidebar layout, total balance and activity summary cards, account cards, recent transaction rows with `Intl.NumberFormat` currency formatting, and a dedicated `/logout` page.
 
 ## 🤝 Contributing
 
